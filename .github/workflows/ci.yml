@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version
+      - run: >-
+          xcodebuild build -project Frict.xcodeproj -scheme Frict -configuration Release
+          -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+
+  unit:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Images sometimes ship without simulator devices (actions/runner-images#12948).
+      - name: create a simulator
+        run: |
+          udid=$(xcrun simctl create frict-unit "iPhone 17" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+      - run: >-
+          xcodebuild test -project Frict.xcodeproj -scheme Frict -destination "id=$UDID"
+          -resultBundlePath build/unit.xcresult CODE_SIGNING_ALLOWED=NO
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: unit-xcresult
+          path: build/unit.xcresult
+
+  lint:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: plutil -lint Frict.xcodeproj/project.pbxproj
+      - run: xcrun swift-format lint --strict --recursive Frict FrictTests
+
+  codeql:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: swift
+          build-mode: manual
+          config-file: .github/codeql/codeql-config.yml
+      - run: >-
+          xcodebuild build -project Frict.xcodeproj -scheme Frict
+          -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          upload: never
+          output: sarif
+      - run: scripts/codeql-findings.sh sarif/*.sarif
