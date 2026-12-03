@@ -65,7 +65,7 @@ final class Enroller {
     if accounts.contains(where: { $0.isFor(host: activation.host, userID: activation.userID) }) {
       return .alreadyEnrolled
     }
-    if accounts.count >= maxAccounts { return .tooManyAccounts }
+    if accounts.count > maxAccounts { return .tooManyAccounts }
     let tags = newTags()
     let result = await enroll(activation, tags: tags, mode: mode, accounts: accounts)
     if case .enrolled = result {} else { keys.delete(tags) }
