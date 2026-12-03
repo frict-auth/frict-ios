@@ -14,12 +14,14 @@ simulator and unsigned device builds only.
 
 ```
 xcodebuild test -project Frict.xcodeproj -scheme Frict \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' CODE_SIGNING_ALLOWED=NO
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5'
 xcrun swift-format lint --strict --recursive Frict FrictTests
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same on GitHub's macOS runners, plus
-an unsigned Release device build and CodeQL.
+an unsigned Release device build, CodeQL, and an e2e enrollment against a
+real frict-server (`scripts/e2e.sh`; needs Go). How the app behaves:
+[docs/app.md](docs/app.md).
 
 ## The project file
 
