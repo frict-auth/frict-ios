@@ -132,9 +132,3 @@ final class DeviceSigningTests: XCTestCase {
     return key
   }
 }
-
-private func base64URLDecoded(_ s: String) -> Data {
-  var b64 = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-  b64 += String(repeating: "=", count: (4 - b64.count % 4) % 4)
-  return Data(base64Encoded: b64)!
-}

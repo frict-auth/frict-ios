@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Weekly scan of main: unit and codeql only.
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -11,9 +14,12 @@ permissions:
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  # The frict-server commit the e2e job builds; FrictTests/signing-vectors.json comes from it too.
+  FRICT_SERVER_COMMIT: 0835d69371082d95f5e050e534ca1822a1335622
 
 jobs:
   build:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -40,21 +46,59 @@ jobs:
       - run: >-
           xcodebuild test -project Frict.xcodeproj -scheme Frict -destination "id=$UDID"
           -resultBundlePath build/unit.xcresult CODE_SIGNING_ALLOWED=NO
+      - name: release build makes Secure Enclave keys
+        shell: bash
+        run: |
+          xcodebuild test -project Frict.xcodeproj -scheme Frict -configuration Release \
+            -destination "id=$UDID" -only-testing:FrictTests/ReleaseBuildTests \
+            -resultBundlePath build/release.xcresult ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO \
+            | tee build/release.log
+          grep -q 'Executed 1 test, with 0 failures' build/release.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: unit-xcresult
-          path: build/unit.xcresult
+          path: build/*.xcresult
 
   lint:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: plutil -lint Frict.xcodeproj/project.pbxproj
+      - run: plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist
       - run: xcrun swift-format lint --strict --recursive Frict FrictTests
+
+  e2e:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: frict-auth/frict-server
+          ref: ${{ env.FRICT_SERVER_COMMIT }}
+          path: frict-server
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.4
+          cache: false
+      - name: create a simulator
+        run: |
+          udid=$(xcrun simctl create frict-e2e "iPhone 17" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+      - run: scripts/e2e.sh frict-server "$UDID" build/e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e
+          path: build/e2e
 
   codeql:
     runs-on: macos-26
