@@ -39,7 +39,7 @@ func keySpec(_ role: KeyRole, _ mode: UnlockMode) -> KeySpec {
       accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
   case (.approval, .biometryOrPasscode):
     KeySpec(
-      flags: [.privateKeyUsage, .userPresence],
+      flags: [.privateKeyUsage],
       accessibility: kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly as String)
   case (.approval, .biometryOnly):
     KeySpec(
