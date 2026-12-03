@@ -11,7 +11,7 @@ struct Activation: Equatable {
 func parseActivation(_ link: String) -> Activation? {
   guard
     let url = URLComponents(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
-    url.scheme == "frict", url.host == "enroll"
+    url.host == "enroll"
   else { return nil }
   let query = Dictionary(
     (url.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { $1 })
