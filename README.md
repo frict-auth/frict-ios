@@ -14,7 +14,7 @@ simulator and unsigned device builds only.
 
 ```
 xcodebuild test -project Frict.xcodeproj -scheme Frict \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' CODE_SIGNING_ALLOWED=NO
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5'
 xcrun swift-format lint --strict --recursive Frict FrictTests
 ```
 

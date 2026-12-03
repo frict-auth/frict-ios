@@ -45,13 +45,13 @@ jobs:
           echo "UDID=$udid" >> "$GITHUB_ENV"
       - run: >-
           xcodebuild test -project Frict.xcodeproj -scheme Frict -destination "id=$UDID"
-          -resultBundlePath build/unit.xcresult CODE_SIGNING_ALLOWED=NO
+          -resultBundlePath build/unit.xcresult
       - name: release build makes Secure Enclave keys
         shell: bash
         run: |
           xcodebuild test -project Frict.xcodeproj -scheme Frict -configuration Release \
             -destination "id=$UDID" -only-testing:FrictTests/ReleaseBuildTests \
-            -resultBundlePath build/release.xcresult ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO \
+            -resultBundlePath build/release.xcresult ENABLE_TESTABILITY=YES \
             | tee build/release.log
           grep -q 'Executed 1 test, with 0 failures' build/release.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

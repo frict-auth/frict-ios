@@ -47,7 +47,7 @@ xcrun simctl bootstatus "$udid" -b
 xcrun simctl keychain "$udid" add-root-cert "$work/ca.pem"
 TEST_RUNNER_FRICT_E2E_LINK=$link xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict \
   -destination "id=$udid" -only-testing:FrictTests/EnrollE2ETests \
-  -resultBundlePath "$out/e2e.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$out/xcodebuild.log"
+  -resultBundlePath "$out/e2e.xcresult" | tee "$out/xcodebuild.log"
 grep -q 'Executed 2 tests, with 0 failures' "$out/xcodebuild.log" ||
   { echo "e2e: expected 2 tests run, none skipped" >&2; exit 1; }
 
