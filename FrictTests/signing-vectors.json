@@ -9,7 +9,7 @@
       "unix_seconds": 1762345678,
       "path": "/device/v1/enroll",
       "body": "{\"a\":\n1}\n",
-      "signed_bytes": "ZnJpY3RuZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL2Vucm9sbAp7ImEiOgoxfQo=",
+      "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL2Vucm9sbAp7ImEiOgoxfQo=",
       "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEYCIQDG3jyF_zCRbIk0456wQ40k5GeRYw31qcmRQX5i0xYFLQIhAKSYcs3TZcjHh_Tzf5BmVYZmZLs9KNtzaB0Jh98AVsqA"
     },
     {
