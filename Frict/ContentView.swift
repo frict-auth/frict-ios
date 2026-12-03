@@ -3,7 +3,7 @@ import SwiftUI
 struct ContentView: View {
   var body: some View {
     VStack(spacing: 8) {
-      Text("Frict").font(.largeTitle)
+    Text("Frict").font(.largeTitle)
       Text(versionLine()).font(.footnote).foregroundStyle(.secondary)
     }
     .padding()
