@@ -6,7 +6,7 @@ typealias Signer = (Data) throws -> Data
 
 /// The bytes a device signs for one request (docs/device-protocol.md in frict-server).
 func signedBytes(userID: String, unixSeconds: Int64, path: String, body: Data) -> Data {
-  Data("frict-device-v1\n\(userID)\n\(unixSeconds)\n\(path)\n".utf8) + body
+  Data("frict-device-v1\n\(unixSeconds)\n\(path)\n".utf8) + body
 }
 
 /// The Authorization header value for a device request, signed by `signer`.
