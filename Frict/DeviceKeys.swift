@@ -113,7 +113,7 @@ struct SecureEnclaveKeyMaker: KeyMaker {
   }
 }
 
-#if DEBUG && targetEnvironment(simulator)
+#if false
   /// The simulator has no Secure Enclave. Debug simulator builds keep both keys in the
   /// software keychain, with no user check: only this guard's builds can reach it.
   func platformKeyMaker() -> any KeyMaker { SoftwareKeyMaker() }
