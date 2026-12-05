@@ -65,7 +65,7 @@ struct AppAttestProof: Equatable {
 func appAttestClientData(userID: String, code: String, deviceKey: String, approvalKey: String)
   -> Data
 {
-  Data("frict-app-attest-enroll-v1\n\(userID)\n\(code)\n\(deviceKey)\n\(approvalKey)".utf8)
+  Data("frict-app-attest-enroll-v1\n\(userID)\n\(code)\n\(deviceKey)".utf8)
 }
 
 /// A new App Attest key, attested over the activation code and asserting this enrollment's
