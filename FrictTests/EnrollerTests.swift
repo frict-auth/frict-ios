@@ -8,17 +8,21 @@ final class EnrollerTests: XCTestCase {
   let now: Int64 = 1_762_345_678
   let tags = KeyTags(device: "dev-tag", approval: "appr-tag")
 
-  func enroller(_ keys: FakeKeyMaker, _ store: MemoryAccountStore, _ api: FakeDeviceAPI)
-    -> Enroller
-  {
+  func enroller(
+    _ keys: FakeKeyMaker, _ store: MemoryAccountStore, _ api: FakeDeviceAPI,
+    attester: FakeAttester = FakeAttester()
+  ) -> Enroller {
     Enroller(
-      keys: keys, store: store, api: api, unixSeconds: { self.now }, newTags: { self.tags })
+      keys: keys, attester: attester, store: store, api: api, unixSeconds: { self.now },
+      newTags: { self.tags })
   }
 
   func testEnrollSendsTheDeviceKeySignedRequestAndSavesTheAccount() async throws {
-    let (keys, store, api) = (FakeKeyMaker(), MemoryAccountStore(), FakeDeviceAPI())
+    let (keys, store, api, attester) = (
+      FakeKeyMaker(), MemoryAccountStore(), FakeDeviceAPI(), FakeAttester()
+    )
 
-    let result = await enroller(keys, store, api).enroll(
+    let result = await enroller(keys, store, api, attester: attester).enroll(
       activationLink(host: "api.example.org:8443"), mode: .biometryOnly)
 
     let expected = Account(
@@ -33,15 +37,35 @@ final class EnrollerTests: XCTestCase {
     XCTAssertEqual(api.sent.count, 1)
     XCTAssertEqual(sent.host, "api.example.org:8443")
     XCTAssertEqual(sent.path, "/device/v1/enroll")
-    let body = try XCTUnwrap(JSONSerialization.jsonObject(with: sent.body) as? [String: String])
+    let deviceKey = base64URL(keys.device.publicKey.derRepresentation)
+    let approvalKey = base64URL(keys.approval.publicKey.derRepresentation)
+    var body = try XCTUnwrap(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+    let appAttest = try XCTUnwrap(body.removeValue(forKey: "app_attest") as? [String: String])
     XCTAssertEqual(
-      body,
+      body as? [String: String],
       [
         "activation_code": "CODE1234",
-        "device_key": base64URL(keys.device.publicKey.derRepresentation),
-        "approval_key": base64URL(keys.approval.publicKey.derRepresentation),
+        "device_key": deviceKey,
+        "approval_key": approvalKey,
         "fid": "no-fid",
       ])
+    XCTAssertEqual(
+      appAttest,
+      [
+        "key_id": base64URL(Data(1...32)),
+        "attestation": base64URL(Data("attestation".utf8)),
+        "assertion": base64URL(Data("assertion".utf8)),
+      ])
+
+    XCTAssertEqual(attester.attested.map(\.keyID), [attester.keyID])
+    XCTAssertEqual(
+      attester.attested.map(\.clientDataHash), [Data(SHA256.hash(data: Data("CODE1234".utf8)))],
+      "the attestation must cover the activation code")
+    let clientData = "frict-app-attest-enroll-v1\n\(userID)\nCODE1234\n\(deviceKey)\n\(approvalKey)"
+    XCTAssertEqual(attester.asserted.map(\.keyID), [attester.keyID])
+    XCTAssertEqual(
+      attester.asserted.map(\.clientDataHash), [Data(SHA256.hash(data: Data(clientData.utf8)))],
+      "the assertion must cover user_id, code and both public keys")
 
     let prefix = "Frict-P256 \(userID):\(now):"
     XCTAssertTrue(sent.authorization.hasPrefix(prefix), sent.authorization)
@@ -101,6 +125,19 @@ final class EnrollerTests: XCTestCase {
       activationLink(), mode: .biometryOrPasscode)
     XCTAssertEqual(result, .rejected(status: 401))
     XCTAssertEqual(keys.deleted, [tags])
+    XCTAssertTrue(store.accounts.isEmpty)
+  }
+
+  func testAttestationFailureDeletesTheNewKeysAndSendsNothing() async {
+    let (keys, store, api, attester) = (
+      FakeKeyMaker(), MemoryAccountStore(), FakeDeviceAPI(), FakeAttester()
+    )
+    attester.error = AppAttestError.unsupported
+    let result = await enroller(keys, store, api, attester: attester).enroll(
+      activationLink(), mode: .biometryOrPasscode)
+    XCTAssertEqual(result, .attestationFailed("unsupported"))
+    XCTAssertEqual(keys.deleted, [tags])
+    XCTAssertTrue(api.sent.isEmpty)
     XCTAssertTrue(store.accounts.isEmpty)
   }
 

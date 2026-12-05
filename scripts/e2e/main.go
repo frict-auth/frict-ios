@@ -2,7 +2,8 @@
 // into a frict-server source tree, because it imports that module's internal
 // packages.
 //
-//	ios-e2e tls DIR LISTEN BACKEND   writes DIR/ca.pem, serves TLS for localhost on LISTEN, proxies to BACKEND
+//	ios-e2e tls DIR LISTEN BACKEND   writes DIR/ca.pem, serves TLS for localhost on LISTEN, proxies to BACKEND, saves the last enroll request as DIR/enroll-request.json
+//	ios-e2e verify-app-attest VECTORS REQUEST   verifies REQUEST's app_attest under the test root in VECTORS (FrictTests/app-attest-vectors.json)
 //	ios-e2e enroll SERVER HOST IKEY SKEY_FILE USERNAME   prints the activation link from /auth/v2/enroll
 //	ios-e2e status SERVER HOST IKEY SKEY_FILE LINK      prints enroll_status for the link's user
 package main
@@ -12,9 +13,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -30,12 +33,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/frict-auth/frict-server/internal/appattest"
+	"github.com/frict-auth/frict-server/internal/devicesig"
 	"github.com/frict-auth/frict-server/internal/duosig"
+	"github.com/frict-auth/frict-server/internal/fakephone"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		log.Fatal("usage: ios-e2e tls|enroll|status ...")
+		log.Fatal("usage: ios-e2e tls|enroll|status|verify-app-attest ...")
 	}
 	switch args := os.Args[2:]; os.Args[1] {
 	case "tls":
@@ -60,6 +66,9 @@ func main() {
 		duo(args, "/auth/v2/enroll_status",
 			map[string]string{"user_id": link.Query().Get("user_id"), "activation_code": args[4]}, &out)
 		fmt.Println(out.Response)
+	case "verify-app-attest":
+		need(args, 2)
+		verifyAppAttest(args[0], args[1])
 	default:
 		log.Fatalf("unknown command %q", os.Args[1])
 	}
@@ -131,15 +140,93 @@ func serveTLS(dir, listen, backend string) {
 
 	target, err := url.Parse(backend)
 	check(err)
+	proxy := httputil.NewSingleHostReverseProxy(target)
 	srv := &http.Server{
-		Addr:    listen,
-		Handler: httputil.NewSingleHostReverseProxy(target),
+		Addr: listen,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == fakephone.EnrollPath {
+				saveEnroll(filepath.Join(dir, "enroll-request.json"), r)
+			}
+			proxy.ServeHTTP(w, r)
+		}),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{{
 			Certificate: [][]byte{leafDER, caDER},
 			PrivateKey:  leafKey,
 		}}},
 	}
 	log.Fatal(srv.ListenAndServeTLS("", ""))
+}
+
+// enrollRequest is an enroll request as the app sent it.
+type enrollRequest struct {
+	Authorization string `json:"authorization"`
+	AppVersion    string `json:"app_version"`
+	Body          []byte `json:"body"`
+}
+
+func saveEnroll(path string, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	check(err)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	saved, err := json.Marshal(enrollRequest{r.Header.Get("Authorization"), r.Header.Get("Frict-App-Version"), body})
+	check(err)
+	check(os.WriteFile(path, saved, 0o644))
+}
+
+// verifyAppAttest checks a saved enroll request's app_attest as
+// frict-server's enroll handler does, but with the vectors' test root in
+// place of Apple's.
+func verifyAppAttest(vectorsFile, requestFile string) {
+	var vectors struct {
+		AppID string `json:"app_id"`
+		CA    struct {
+			Root []byte `json:"root"`
+		} `json:"ca"`
+	}
+	readJSON(vectorsFile, &vectors)
+	var req enrollRequest
+	readJSON(requestFile, &req)
+	var body struct {
+		ActivationCode string `json:"activation_code"`
+		DeviceKey      string `json:"device_key"`
+		ApprovalKey    string `json:"approval_key"`
+		AppAttest      struct {
+			KeyID       string `json:"key_id"`
+			Attestation string `json:"attestation"`
+			Assertion   string `json:"assertion"`
+		} `json:"app_attest"`
+		FID string `json:"fid"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(req.Body))
+	dec.DisallowUnknownFields()
+	check(dec.Decode(&body))
+	root, err := x509.ParseCertificate(vectors.CA.Root)
+	check(err)
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	v := appattest.Verifier{Roots: roots, AppIDs: []string{vectors.AppID}}
+	codeHash := sha256.Sum256([]byte(body.ActivationCode))
+	key, err := v.Attest(time.Now(), b64url(body.AppAttest.KeyID), b64url(body.AppAttest.Attestation), codeHash[:])
+	check(err)
+	userID := devicesig.ClaimedUserID(req.Authorization)
+	check(key.Assert(b64url(body.AppAttest.Assertion),
+		fakephone.AppAttestClientData(userID, body.ActivationCode, body.DeviceKey, body.ApprovalKey)))
+	if key.BundleVersion != "" && key.BundleVersion != req.AppVersion {
+		log.Fatalf("attested bundle version %q, header %q", key.BundleVersion, req.AppVersion)
+	}
+	fmt.Printf("app_attest verifies: app_id=%s environment=%s user_id=%s\n", key.AppID, key.Environment, userID)
+}
+
+func readJSON(path string, v any) {
+	raw, err := os.ReadFile(path)
+	check(err)
+	check(json.Unmarshal(raw, v))
+}
+
+func b64url(s string) []byte {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	check(err)
+	return b
 }
 
 func check(err error) {

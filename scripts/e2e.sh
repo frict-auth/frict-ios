@@ -25,8 +25,8 @@ cp "$root/scripts/e2e/main.go" "$server/cmd/ios-e2e/"
 ikey=DIFRICTIOSE2E000000
 api=localhost:8443
 (umask 077 && head -c 30 /dev/urandom | base64 >"$work/secret")
-# frict-server's most relaxed attestation mode: it still requires an Android chain.
-FRICT_LISTEN=127.0.0.1:8080 FRICT_API_HOSTNAME=$api FRICT_CLIENT_ID=$ikey \
+app_id=$(jq -r .app_id "$root/FrictTests/app-attest-vectors.json")
+FRICT_IOS_APP_IDS=$app_id FRICT_LISTEN=127.0.0.1:8080 FRICT_API_HOSTNAME=$api FRICT_CLIENT_ID=$ikey \
   FRICT_CLIENT_SECRET_FILE="$work/secret" FRICT_DB_PATH="$work/frict.db" \
   FRICT_ATTESTATION=emulator FRICT_APP_SIGNING_CERTS="$(printf '0%.0s' {1..64})" \
   "$work/frict-server" 2>"$log" &
@@ -48,17 +48,17 @@ xcrun simctl keychain "$udid" add-root-cert "$work/ca.pem"
 TEST_RUNNER_FRICT_E2E_LINK=$link xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict \
   -destination "id=$udid" -only-testing:FrictTests/EnrollE2ETests \
   -resultBundlePath "$out/e2e.xcresult" | tee "$out/xcodebuild.log"
-grep -q 'Executed 2 tests, with 0 failures' "$out/xcodebuild.log" ||
-  { echo "e2e: expected 2 tests run, none skipped" >&2; exit 1; }
+grep -q 'Executed 1 test, with 0 failures' "$out/xcodebuild.log" ||
+  { echo "e2e: expected 1 test run, none skipped" >&2; exit 1; }
 
 expect_log() {
   grep -E "$1.*user_id=$user_id" "$log" ||
     { echo "e2e: frict-server log has no line matching: $1" >&2; cat "$log" >&2; exit 1; }
 }
-# The app's request reached the enroll endpoint and was refused for its missing attestation.
-expect_log 'event=device_request_rejected endpoint=/device/v1/enroll reason=bad_enroll_body'
-# With a placeholder chain added, the app's signature verified and only the attestation failed.
-expect_log 'event=attestation_rejected endpoint=/device/v1/enroll reason=malformed key=device_key'
+# The body parsed and the app's signature verified; the chain ends in the test root, not Apple's.
+expect_log 'event=attestation_rejected endpoint=/device/v1/enroll reason=untrusted_chain key=app_attest'
+cp "$work/enroll-request.json" "$out/"
+"$work/ios-e2e" verify-app-attest "$root/FrictTests/app-attest-vectors.json" "$work/enroll-request.json"
 status=$("$work/ios-e2e" status http://127.0.0.1:8080 "$api" "$ikey" "$work/secret" "$link")
 echo "enroll_status: $status"
 [[ $status == waiting ]] || { echo "e2e: enroll_status is $status, want waiting" >&2; exit 1; }

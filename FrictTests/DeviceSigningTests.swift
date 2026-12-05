@@ -4,7 +4,7 @@ import XCTest
 
 @testable import Frict
 
-/// Vectors made by frict-server's own code: see scripts/gen-signing-vectors.sh.
+/// Vectors made by frict-server's own code: see scripts/gen-vectors.sh.
 final class DeviceSigningTests: XCTestCase {
   struct Vector: Decodable {
     let name: String
