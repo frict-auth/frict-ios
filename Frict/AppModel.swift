@@ -171,7 +171,8 @@ final class AppModel {
       update(account) { $0.status = "Cannot use the approval key: \(error)" }
       return
     }
-    let result = await approvals(account).answer(challenge.id, answer, approvalSigner: signer)
+    let result = await approvals(account).answer(
+      challenge.id, answer, approvalSigner: (try? deviceSigner(account.keys)) ?? signer)
     update(account) { s in
       switch result {
       case .answered(let answer):
