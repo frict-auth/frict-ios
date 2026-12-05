@@ -269,6 +269,7 @@ func removeAccount(
   _ account: Account, tellServer: () async -> ServerRemoval, store: any AccountStore,
   deleteKeys: (KeyTags) -> Void
 ) async -> RemoveResult {
+  _ = unenroll(account, store: store, deleteKeys: deleteKeys)
   switch await tellServer() {
   case .notTold(let reason): .serverNotTold(reason)
   case .updateRequired: .updateRequired
