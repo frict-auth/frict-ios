@@ -76,7 +76,7 @@ func attestEnrollment(
 ) async throws -> AppAttestProof {
   let keyID = try await attester.generateKey()
   guard let rawKeyID = Data(base64Encoded: keyID) else { throw AppAttestError.badKeyID(keyID) }
-  let attestation = try await attester.attestKey(keyID, clientDataHash: sha256(Data(code.utf8)))
+  let attestation = try await attester.attestKey(keyID, clientDataHash: Data(code.utf8))
   let clientData = appAttestClientData(
     userID: userID, code: code, deviceKey: base64URL(keys.deviceKey),
     approvalKey: base64URL(keys.approvalKey))
