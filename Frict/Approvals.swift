@@ -37,7 +37,7 @@ enum Answer: CaseIterable {
     switch self {
     case .approve: nil
     case .deny: "cancel"
-    case .notMe: "not_me"
+    case .notMe: "cancel"
     }
   }
 }
