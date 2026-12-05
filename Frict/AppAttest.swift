@@ -49,7 +49,7 @@ private func result<T>(_ value: T?, _ error: (any Error)?) -> Result<T, any Erro
   return .failure(error ?? AppAttestError.noResult)
 }
 
-#if !(DEBUG && targetEnvironment(simulator))
+#if !targetEnvironment(simulator)
   @MainActor func platformAttester() -> any AppAttester { DeviceCheckAttester() }
 #endif
 
