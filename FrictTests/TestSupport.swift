@@ -70,7 +70,7 @@ final class FakeDeviceAPI: DeviceAPI {
   func sent(to path: String) -> [SentRequest] { sent.filter { $0.path == path } }
 }
 
-func json(_ status: Int = 200, _ body: String) -> DeviceResponse {
+func json(_ body: String, status: Int = 200) -> DeviceResponse {
   .ok(status: status, body: Data(body.utf8))
 }
 

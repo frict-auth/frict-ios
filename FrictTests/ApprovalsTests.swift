@@ -5,7 +5,6 @@ import XCTest
 
 /// Answer and removal bodies against vectors made by frict-server's own code
 /// (scripts/gen-vectors.sh).
-@MainActor
 final class AnswerSigningTests: XCTestCase {
   var file: DeviceSigningTests.VectorFile!
   var key: P256.Signing.PrivateKey!
@@ -46,6 +45,7 @@ final class AnswerSigningTests: XCTestCase {
 
   /// The signed bytes cover the path, so the challenge ID and answer, exactly as the server
   /// rebuilds them.
+  @MainActor
   func testAnswerRequestIsSignedOverTheServersSignedBytes() async throws {
     let names: [Answer: String] = [
       .approve: "answer approve", .deny: "answer deny", .notMe: "answer not me",
@@ -102,19 +102,11 @@ final class AppModelApprovalTests: XCTestCase {
     pushinfo: [PushInfoField(name: "Application", value: "Wiki")], type: "authentik Login request",
     created: testNow, expires: testNow + 60)
 
-  var ring: KeyRing!
-  var api: FakeDeviceAPI!
-  var unlocker: FakeUnlocker!
-  var store: MemoryAccountStore!
-  var keys: FakeKeyMaker!
-
-  override func setUp() {
-    ring = KeyRing([alice, bob])
-    api = FakeDeviceAPI()
-    unlocker = FakeUnlocker(ring)
-    store = MemoryAccountStore([alice, bob])
-    keys = FakeKeyMaker()
-  }
+  lazy var ring = KeyRing([alice, bob])
+  lazy var api = FakeDeviceAPI()
+  lazy var unlocker = FakeUnlocker(ring)
+  lazy var store = MemoryAccountStore([alice, bob])
+  lazy var keys = FakeKeyMaker()
 
   func model() -> AppModel {
     AppModel(
@@ -163,10 +155,10 @@ final class AppModelApprovalTests: XCTestCase {
       (409, "The server says this sign-in request was already answered or has expired."),
       (404, "The server does not know this sign-in request."),
     ] {
-      setUp()
+      api = FakeDeviceAPI()
       let model = model()
       model.apply(alice, .show(challenge))
-      api.response = json(status, #"{"error":"not_pending"}"#)
+      api.response = json(#"{"error":"not_pending"}"#, status: status)
 
       await model.answer(alice, .deny)
 
@@ -392,7 +384,7 @@ final class RemovalTests: XCTestCase {
   func testServerFirstThenAccountThenKeys() async throws {
     for status in [200, 401] {
       let log = EventLog()
-      let api = server(json(status, "{}"), log)
+      let api = server(json("{}", status: status), log)
       let store = LoggingStore([alice, bob], log: log)
       let keys = FakeKeyMaker()
       let model = model(store, api, keys)
@@ -408,7 +400,9 @@ final class RemovalTests: XCTestCase {
   }
 
   func testServerNotToldKeepsEverythingAndOffersRemoveAnyway() async {
-    for response in [DeviceResponse.networkError("offline"), json(500, #"{"error":"internal"}"#)] {
+    for response in [
+      DeviceResponse.networkError("offline"), json(#"{"error":"internal"}"#, status: 500),
+    ] {
       let log = EventLog()
       let api = server(response, log)
       let store = LoggingStore([alice, bob], log: log)
