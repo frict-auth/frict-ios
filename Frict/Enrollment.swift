@@ -14,40 +14,51 @@ enum EnrollResult: Equatable {
   /// This phone already holds `maxAccounts` accounts.
   case tooManyAccounts
   case keysUnavailable(String)
+  case attestationFailed(String)
   case rejected(status: Int)
   case updateRequired
   case networkError(String)
   case storageFailed(String)
 }
 
-/// The enroll request body. It carries no attestation: see docs/app.md.
-func enrollBody(code: String, keys: EnrollmentKeys, fid: String) throws -> Data {
+/// The enroll request body: see docs/app.md.
+func enrollBody(code: String, keys: EnrollmentKeys, appAttest: AppAttestProof, fid: String)
+  throws -> Data
+{
   try JSONSerialization.data(
     withJSONObject: [
       "activation_code": code,
       "device_key": base64URL(keys.deviceKey),
       "approval_key": base64URL(keys.approvalKey),
+      "app_attest": [
+        "key_id": appAttest.keyID,
+        "attestation": appAttest.attestation,
+        "assertion": appAttest.assertion,
+      ],
       "fid": fid,
     ], options: [.sortedKeys])
 }
 
-/// Claims an activation as a new account: new keys under new tags, an enroll request signed
-/// with the device_key, and the account saved with its default label once the server
-/// accepts. The keys are deleted again if the account is not saved.
+/// Claims an activation as a new account: new keys under new tags, App Attest's proof that
+/// this app sent them, an enroll request signed with the device_key, and the account saved
+/// with its default label once the server accepts. The keys are deleted again if the account
+/// is not saved.
 @MainActor
 final class Enroller {
   let keys: any KeyMaker
+  let attester: any AppAttester
   let store: any AccountStore
   let api: any DeviceAPI
   let unixSeconds: () -> Int64
   let newTags: () -> KeyTags
 
   init(
-    keys: any KeyMaker, store: any AccountStore, api: any DeviceAPI,
+    keys: any KeyMaker, attester: any AppAttester, store: any AccountStore, api: any DeviceAPI,
     unixSeconds: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970) },
     newTags: @escaping () -> KeyTags = KeyTags.random
   ) {
     self.keys = keys
+    self.attester = attester
     self.store = store
     self.api = api
     self.unixSeconds = unixSeconds
@@ -75,11 +86,23 @@ final class Enroller {
   private func enroll(
     _ activation: Activation, tags: KeyTags, mode: UnlockMode, accounts: [Account]
   ) async -> EnrollResult {
+    let newKeys: EnrollmentKeys
+    do {
+      newKeys = try keys.create(tags, mode: mode)
+    } catch {
+      return .keysUnavailable(String(describing: error))
+    }
+    let proof: AppAttestProof
+    do {
+      proof = try await attestEnrollment(
+        attester, userID: activation.userID, code: activation.code, keys: newKeys)
+    } catch {
+      return .attestationFailed(String(describing: error))
+    }
     let body: Data
     let auth: String
     do {
-      let newKeys = try keys.create(tags, mode: mode)
-      body = try enrollBody(code: activation.code, keys: newKeys, fid: noFID)
+      body = try enrollBody(code: activation.code, keys: newKeys, appAttest: proof, fid: noFID)
       auth = try authorization(
         signer: newKeys.deviceSigner, userID: activation.userID, unixSeconds: unixSeconds(),
         path: enrollPath, body: body)

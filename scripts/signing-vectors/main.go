@@ -1,5 +1,5 @@
 // Command signing-vectors prints device-signing test vectors made by
-// frict-server's own code. scripts/gen-signing-vectors.sh copies it into a
+// frict-server's own code. scripts/gen-vectors.sh copies it into a
 // frict-server source tree, because it imports that module's internal
 // packages.
 package main
@@ -39,12 +39,21 @@ func main() {
 	spki, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	check(err)
 
+	answer := func(decision, reason string) string {
+		body, err := fakephone.AnswerBody("BBBBBBBBBBBBBBBBBBBBBB", decision, reason)
+		check(err)
+		return string(body)
+	}
 	cases := []vector{
 		{Name: "enroll, newlines in body", UserID: "DUABCDEFGHIJKLMNOPQRSTUVWXYZ", UnixSeconds: 1762345678, Path: fakephone.EnrollPath, Body: "{\"a\":\n1}\n"},
 		{Name: "pending, empty object", UserID: "DU234567234567234567234567AB", UnixSeconds: 1, Path: fakephone.PendingPath, Body: "{}"},
 		{Name: "answer, 12-digit time", UserID: "DUZZZZZZZZZZZZZZZZZZZZZZZZZZ", UnixSeconds: 999999999999, Path: fakephone.AnswerPath, Body: `{"challenge_id":"AAAAAAAAAAAAAAAAAAAAAA","decision":"deny","reason":"not_me"}`},
 		{Name: "fid, multibyte UTF-8", UserID: "DUQRSTUVWXYZ234567ABCDEFGHIJ", UnixSeconds: 1762345999, Path: fakephone.FIDPath, Body: `{"fid":"fé€𝄞"}`},
 		{Name: "challenge", UserID: "DUABCDEFGHIJKLMNOPQRSTUVWXYZ", UnixSeconds: 1762345678, Path: fakephone.ChallengePath, Body: `{"challenge_id":"AAAAAAAAAAAAAAAAAAAAAA"}`},
+		{Name: "answer approve", UserID: "DUABCDEFGHIJKLMNOPQRSTUVWXYZ", UnixSeconds: 1762345678, Path: fakephone.AnswerPath, Body: answer("approve", "")},
+		{Name: "answer deny", UserID: "DUABCDEFGHIJKLMNOPQRSTUVWXYZ", UnixSeconds: 1762345678, Path: fakephone.AnswerPath, Body: answer("deny", "cancel")},
+		{Name: "answer not me", UserID: "DUABCDEFGHIJKLMNOPQRSTUVWXYZ", UnixSeconds: 1762345678, Path: fakephone.AnswerPath, Body: answer("deny", "not_me")},
+		{Name: "remove", UserID: "DUABCDEFGHIJKLMNOPQRSTUVWXYZ", UnixSeconds: 1762345678, Path: fakephone.RemovePath, Body: "{}"},
 	}
 	for i := range cases {
 		c := &cases[i]

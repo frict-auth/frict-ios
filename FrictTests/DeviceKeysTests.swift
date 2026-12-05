@@ -81,13 +81,20 @@ final class StoredKeyTests: XCTestCase {
 
 final class ReleaseBuildTests: XCTestCase {
   /// CI runs this with `-configuration Release`; a debug build skips it.
-  func testReleaseBuildMakesSecureEnclaveKeys() throws {
+  @MainActor
+  func testReleaseBuildUsesSecureEnclaveAndAppAttest() throws {
     #if DEBUG
       throw XCTSkip("debug build: the Release unit step runs this")
     #else
       XCTAssertTrue(
         platformKeyMaker() is SecureEnclaveKeyMaker,
         "a release build must make keys in the Secure Enclave, got \(type(of: platformKeyMaker()))")
+      XCTAssertTrue(
+        platformAttester() is DeviceCheckAttester,
+        "a release build must use App Attest, got \(type(of: platformAttester()))")
+      XCTAssertTrue(
+        platformUnlocker() is LocalAuthenticationUnlocker,
+        "a release build must unlock with LocalAuthentication, got \(type(of: platformUnlocker()))")
     #endif
   }
 }

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Enrolls from an iOS simulator against a real frict-server, built from a
-# frict-server checkout, behind TLS the simulator trusts. Needs go and Xcode.
+# Runs the app's e2e tests in an iOS simulator against a real frict-server,
+# built from a frict-server checkout, behind TLS the simulator trusts: an
+# enrollment the server refuses (it trusts only Apple's App Attest root), and
+# one seeded through the server's own enroll handler under the test root,
+# which then approves, denies, reports and removes. Needs go and Xcode.
 #
 # Usage: scripts/e2e.sh FRICT_SERVER_DIR SIMULATOR_UDID OUT_DIR
 set -euo pipefail
-[[ $# -eq 3 ]] || { sed -n '2,6p' "$0"; exit 2; }
+[[ $# -eq 3 ]] || { sed -n '2,9p' "$0"; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 server=$(cd "$1" && pwd)
 udid=$2
@@ -25,13 +28,14 @@ cp "$root/scripts/e2e/main.go" "$server/cmd/ios-e2e/"
 ikey=DIFRICTIOSE2E000000
 api=localhost:8443
 (umask 077 && head -c 30 /dev/urandom | base64 >"$work/secret")
-# frict-server's most relaxed attestation mode: it still requires an Android chain.
-FRICT_LISTEN=127.0.0.1:8080 FRICT_API_HOSTNAME=$api FRICT_CLIENT_ID=$ikey \
+app_id=$(jq -r .app_id "$root/FrictTests/app-attest-vectors.json")
+FRICT_IOS_APP_IDS=$app_id FRICT_LISTEN=127.0.0.1:8080 FRICT_API_HOSTNAME=$api FRICT_CLIENT_ID=$ikey \
   FRICT_CLIENT_SECRET_FILE="$work/secret" FRICT_DB_PATH="$work/frict.db" \
   FRICT_ATTESTATION=emulator FRICT_APP_SIGNING_CERTS="$(printf '0%.0s' {1..64})" \
   "$work/frict-server" 2>"$log" &
 pids+=($!)
-"$work/ios-e2e" tls "$work" 127.0.0.1:8443 http://127.0.0.1:8080 2>"$out/tls.log" &
+"$work/ios-e2e" tls "$work" 127.0.0.1:8443 http://127.0.0.1:8080 "$work/frict.db" \
+  "$root/FrictTests/app-attest-vectors.json" 2>"$out/tls.log" &
 pids+=($!)
 for _ in $(seq 60); do
   [[ -s $work/ca.pem ]] && curl -s -o /dev/null --cacert "$work/ca.pem" "https://$api/" && break
@@ -39,26 +43,59 @@ for _ in $(seq 60); do
 done
 cp "$work/ca.pem" "$out/"
 
-link=$("$work/ios-e2e" enroll http://127.0.0.1:8080 "$api" "$ikey" "$work/secret" ios-e2e)
+duo=(http://127.0.0.1:8080 "$api" "$ikey" "$work/secret")
+user_of() { sed -n 's/.*user_id=\(DU[A-Z2-7]\{26\}\).*/\1/p' <<<"$1"; }
+link=$("$work/ios-e2e" enroll "${duo[@]}" ios-e2e)
 echo "activation link: $link"
-user_id=$(sed -n 's/.*user_id=\(DU[A-Z2-7]\{26\}\).*/\1/p' <<<"$link")
+user_id=$(user_of "$link")
+seeded_link=$("$work/ios-e2e" enroll "${duo[@]}" ios-e2e-approve)
+echo "seeded activation link: $seeded_link"
+seeded=$(user_of "$seeded_link")
+echo "$seeded" >"$work/seed-user-id"
+
+# Authentik's side: once the seeded user enrolls, three logins in turn, each
+# held open until the app answers.
+(
+  for _ in $(seq 600); do
+    [[ $("$work/ios-e2e" status "${duo[@]}" "$seeded_link") == success ]] && break
+    sleep 0.5
+  done
+  for _ in 1 2 3; do "$work/ios-e2e" auth "${duo[@]}" "$seeded"; done
+) >"$out/auth.log" 2>&1 &
+logins=$!
+pids+=($logins)
 
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl keychain "$udid" add-root-cert "$work/ca.pem"
-TEST_RUNNER_FRICT_E2E_LINK=$link xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict \
-  -destination "id=$udid" -only-testing:FrictTests/EnrollE2ETests \
+TEST_RUNNER_FRICT_E2E_LINK=$link TEST_RUNNER_FRICT_E2E_SEEDED_LINK=$seeded_link \
+  xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
+  -only-testing:FrictTests/EnrollE2ETests -only-testing:FrictTests/ApproveE2ETests \
   -resultBundlePath "$out/e2e.xcresult" | tee "$out/xcodebuild.log"
 grep -q 'Executed 2 tests, with 0 failures' "$out/xcodebuild.log" ||
   { echo "e2e: expected 2 tests run, none skipped" >&2; exit 1; }
 
+wait "$logins"
+echo "logins: $(tr '\n' ' ' <"$out/auth.log")"
+[[ $(cat "$out/auth.log") == $'allow\ndeny\nfraud' ]] ||
+  { echo "e2e: Authentik got $(cat "$out/auth.log"), want allow, deny, fraud" >&2; exit 1; }
+after=$("$work/ios-e2e" auth "${duo[@]}" "$seeded")
+echo "login after removal: $after"
+[[ $after == http_400_40002 ]] || { echo "e2e: login after removal got $after" >&2; exit 1; }
+
 expect_log() {
-  grep -E "$1.*user_id=$user_id" "$log" ||
+  grep -E "$1" "$log" | grep -F "user_id=${2:-$user_id}" ||
     { echo "e2e: frict-server log has no line matching: $1" >&2; cat "$log" >&2; exit 1; }
 }
-# The app's request reached the enroll endpoint and was refused for its missing attestation.
-expect_log 'event=device_request_rejected endpoint=/device/v1/enroll reason=bad_enroll_body'
-# With a placeholder chain added, the app's signature verified and only the attestation failed.
-expect_log 'event=attestation_rejected endpoint=/device/v1/enroll reason=malformed key=device_key'
+# The body parsed and the app's signature verified; the chain ends in the test root, not Apple's.
+expect_log 'event=attestation_rejected endpoint=/device/v1/enroll reason=untrusted_chain key=app_attest'
+cp "$work"/enroll-request-*.json "$out/"
+"$work/ios-e2e" verify-app-attest "$root/FrictTests/app-attest-vectors.json" "$work/enroll-request-$user_id.json"
 status=$("$work/ios-e2e" status http://127.0.0.1:8080 "$api" "$ikey" "$work/secret" "$link")
 echo "enroll_status: $status"
 [[ $status == waiting ]] || { echo "e2e: enroll_status is $status, want waiting" >&2; exit 1; }
+
+# Every answer and the removal reached the real server, signed as it verifies.
+for answer in 'approved reason=""' 'denied reason=cancel' 'denied reason=not_me'; do
+  expect_log "msg=\"challenge answered\" .* status=$answer" "$seeded"
+done
+expect_log 'msg="device removed"' "$seeded"
