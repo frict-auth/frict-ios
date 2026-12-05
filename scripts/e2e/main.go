@@ -2,10 +2,12 @@
 // into a frict-server source tree, because it imports that module's internal
 // packages.
 //
-//	ios-e2e tls DIR LISTEN BACKEND   writes DIR/ca.pem, serves TLS for localhost on LISTEN, proxies to BACKEND, saves the last enroll request as DIR/enroll-request.json
+//	ios-e2e tls DIR LISTEN BACKEND DB VECTORS   writes DIR/ca.pem, serves TLS for localhost on LISTEN, proxies to BACKEND, saves each user's last enroll request as DIR/enroll-request-<user_id>.json;
+//	                                           enrolls the user named in DIR/seed-user-id with frict-server's own handler on DB, trusting the test root in VECTORS
 //	ios-e2e verify-app-attest VECTORS REQUEST   verifies REQUEST's app_attest under the test root in VECTORS (FrictTests/app-attest-vectors.json)
 //	ios-e2e enroll SERVER HOST IKEY SKEY_FILE USERNAME   prints the activation link from /auth/v2/enroll
 //	ios-e2e status SERVER HOST IKEY SKEY_FILE LINK      prints enroll_status for the link's user
+//	ios-e2e auth SERVER HOST IKEY SKEY_FILE USER_ID     a push login as Authentik sends it; prints its status, or http_<code>_<duo code>
 package main
 
 import (
@@ -23,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
@@ -37,16 +40,18 @@ import (
 	"github.com/frict-auth/frict-server/internal/devicesig"
 	"github.com/frict-auth/frict-server/internal/duosig"
 	"github.com/frict-auth/frict-server/internal/fakephone"
+	"github.com/frict-auth/frict-server/internal/server"
+	"github.com/frict-auth/frict-server/internal/store"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		log.Fatal("usage: ios-e2e tls|enroll|status|verify-app-attest ...")
+		log.Fatal("usage: ios-e2e tls|enroll|status|auth|verify-app-attest ...")
 	}
 	switch args := os.Args[2:]; os.Args[1] {
 	case "tls":
-		need(args, 3)
-		serveTLS(args[0], args[1], args[2])
+		need(args, 5)
+		serveTLS(args[0], args[1], args[2], seedHandler(args[3], args[4]))
 	case "enroll":
 		need(args, 5)
 		var out struct {
@@ -66,6 +71,25 @@ func main() {
 		duo(args, "/auth/v2/enroll_status",
 			map[string]string{"user_id": link.Query().Get("user_id"), "activation_code": args[4]}, &out)
 		fmt.Println(out.Response)
+	case "auth":
+		need(args, 5)
+		status, raw := duoPost(args, "/auth/v2/auth", map[string]string{
+			"user_id": args[4], "factor": "auto", "async": "0", "device": "auto", "ipaddr": "203.0.113.7",
+			"type": "authentik Login request", "display_username": "e2e-user",
+			"pushinfo": "Domain=auth.example.org&Application=Wiki",
+		})
+		var out struct {
+			Code     int `json:"code"`
+			Response struct {
+				Status string `json:"status"`
+			} `json:"response"`
+		}
+		check(json.Unmarshal(raw, &out))
+		if status != http.StatusOK {
+			fmt.Printf("http_%d_%d\n", status, out.Code)
+		} else {
+			fmt.Println(out.Response.Status)
+		}
 	case "verify-app-attest":
 		need(args, 2)
 		verifyAppAttest(args[0], args[1])
@@ -83,6 +107,15 @@ func need(args []string, n int) {
 // duo makes a Duo Auth API call signed as Authentik's Duo stage signs it.
 // args are SERVER HOST IKEY SKEY_FILE.
 func duo(args []string, path string, params map[string]string, out any) {
+	status, raw := duoPost(args, path, params)
+	if status != http.StatusOK {
+		log.Fatalf("%s: %d %s", path, status, raw)
+	}
+	check(json.Unmarshal(raw, out))
+}
+
+// duoPost returns the HTTP status and body of a signed Duo Auth API call.
+func duoPost(args []string, path string, params map[string]string) (int, []byte) {
 	skey, err := os.ReadFile(args[3])
 	check(err)
 	body, err := json.Marshal(params)
@@ -97,15 +130,30 @@ func duo(args []string, path string, params map[string]string, out any) {
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	check(err)
-	if resp.StatusCode != http.StatusOK {
-		log.Fatalf("%s: %d %s", path, resp.StatusCode, raw)
-	}
-	check(json.Unmarshal(raw, out))
+	return resp.StatusCode, raw
+}
+
+// seedHandler is frict-server's own handler on the database at db, but
+// trusting the App Attest test root in vectorsFile in place of Apple's: what
+// it enrolls, the real server then serves.
+func seedHandler(db, vectorsFile string) http.Handler {
+	st, err := store.Open(db)
+	check(err)
+	v := readVectors(vectorsFile)
+	appAtt := &appattest.Verifier{Roots: v.roots(), AppIDs: []string{v.AppID}}
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	return server.New(duosig.Verifier{Now: time.Now}, st, time.Minute, server.Safeguards{}, nil, nil, nil, appAtt, store.MinAppVersions{}, logger).Handler()
+}
+
+// seeded reports whether DIR/seed-user-id names userID.
+func seeded(dir, userID string) bool {
+	want, err := os.ReadFile(filepath.Join(dir, "seed-user-id"))
+	return err == nil && userID != "" && strings.TrimSpace(string(want)) == userID
 }
 
 // serveTLS terminates TLS for localhost with a fresh CA, as a reverse proxy
 // does in production.
-func serveTLS(dir, listen, backend string) {
+func serveTLS(dir, listen, backend string, seed http.Handler) {
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(err)
 	now := time.Now()
@@ -145,7 +193,12 @@ func serveTLS(dir, listen, backend string) {
 		Addr: listen,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == fakephone.EnrollPath {
-				saveEnroll(filepath.Join(dir, "enroll-request.json"), r)
+				userID := devicesig.ClaimedUserID(r.Header.Get("Authorization"))
+				saveEnroll(filepath.Join(dir, "enroll-request-"+userID+".json"), r)
+				if seeded(dir, userID) {
+					seed.ServeHTTP(w, r)
+					return
+				}
 			}
 			proxy.ServeHTTP(w, r)
 		}),
@@ -177,13 +230,7 @@ func saveEnroll(path string, r *http.Request) {
 // frict-server's enroll handler does, but with the vectors' test root in
 // place of Apple's.
 func verifyAppAttest(vectorsFile, requestFile string) {
-	var vectors struct {
-		AppID string `json:"app_id"`
-		CA    struct {
-			Root []byte `json:"root"`
-		} `json:"ca"`
-	}
-	readJSON(vectorsFile, &vectors)
+	vectors := readVectors(vectorsFile)
 	var req enrollRequest
 	readJSON(requestFile, &req)
 	var body struct {
@@ -200,11 +247,7 @@ func verifyAppAttest(vectorsFile, requestFile string) {
 	dec := json.NewDecoder(bytes.NewReader(req.Body))
 	dec.DisallowUnknownFields()
 	check(dec.Decode(&body))
-	root, err := x509.ParseCertificate(vectors.CA.Root)
-	check(err)
-	roots := x509.NewCertPool()
-	roots.AddCert(root)
-	v := appattest.Verifier{Roots: roots, AppIDs: []string{vectors.AppID}}
+	v := appattest.Verifier{Roots: vectors.roots(), AppIDs: []string{vectors.AppID}}
 	codeHash := sha256.Sum256([]byte(body.ActivationCode))
 	key, err := v.Attest(time.Now(), b64url(body.AppAttest.KeyID), b64url(body.AppAttest.Attestation), codeHash[:])
 	check(err)
@@ -215,6 +258,29 @@ func verifyAppAttest(vectorsFile, requestFile string) {
 		log.Fatalf("attested bundle version %q, header %q", key.BundleVersion, req.AppVersion)
 	}
 	fmt.Printf("app_attest verifies: app_id=%s environment=%s user_id=%s\n", key.AppID, key.Environment, userID)
+}
+
+// attestVectors is what the e2e uses of FrictTests/app-attest-vectors.json.
+type attestVectors struct {
+	AppID string `json:"app_id"`
+	CA    struct {
+		Root []byte `json:"root"`
+	} `json:"ca"`
+}
+
+func readVectors(path string) attestVectors {
+	var v attestVectors
+	readJSON(path, &v)
+	return v
+}
+
+// roots holds only the vectors' test root.
+func (v attestVectors) roots() *x509.CertPool {
+	root, err := x509.ParseCertificate(v.CA.Root)
+	check(err)
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	return roots
 }
 
 func readJSON(path string, v any) {

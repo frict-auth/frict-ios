@@ -92,6 +92,9 @@ final class ReleaseBuildTests: XCTestCase {
       XCTAssertTrue(
         platformAttester() is DeviceCheckAttester,
         "a release build must use App Attest, got \(type(of: platformAttester()))")
+      XCTAssertTrue(
+        platformUnlocker() is LocalAuthenticationUnlocker,
+        "a release build must unlock with LocalAuthentication, got \(type(of: platformUnlocker()))")
     #endif
   }
 }

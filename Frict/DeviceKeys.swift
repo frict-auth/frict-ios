@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Security
 
 /// What unlocks an account's approval_key, fixed when the key is made: changing it means
@@ -49,7 +50,7 @@ func keySpec(_ role: KeyRole, _ mode: UnlockMode) -> KeySpec {
 }
 
 /// Where one account's two keys live in the keychain (kSecAttrApplicationTag).
-struct KeyTags: Codable, Equatable {
+struct KeyTags: Codable, Hashable {
   let device: String
   let approval: String
 
@@ -158,16 +159,17 @@ private func createKey(_ attributes: [CFString: Any]) throws -> SecKey {
   return key
 }
 
-/// The private key stored at `tag`.
-func storedKey(_ tag: String) throws -> SecKey {
+/// The private key stored at `tag`; a key that needs the user uses `context`'s authentication.
+func storedKey(_ tag: String, context: LAContext? = nil) throws -> SecKey {
+  var query: [CFString: Any] = [
+    kSecClass: kSecClassKey,
+    kSecAttrKeyClass: kSecAttrKeyClassPrivate,
+    kSecAttrApplicationTag: Data(tag.utf8),
+    kSecReturnRef: true,
+  ]
+  query[kSecUseAuthenticationContext] = context
   var item: CFTypeRef?
-  let status = SecItemCopyMatching(
-    [
-      kSecClass: kSecClassKey,
-      kSecAttrKeyClass: kSecAttrKeyClassPrivate,
-      kSecAttrApplicationTag: Data(tag.utf8),
-      kSecReturnRef: true,
-    ] as CFDictionary, &item)
+  let status = SecItemCopyMatching(query as CFDictionary, &item)
   guard status == errSecSuccess, let item, CFGetTypeID(item) == SecKeyGetTypeID() else {
     throw KeyError.notFound("\(tag): OSStatus \(status)")
   }
