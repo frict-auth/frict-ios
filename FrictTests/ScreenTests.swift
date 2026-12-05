@@ -1,3 +1,4 @@
+import Darwin
 import SwiftUI
 import UIKit
 import XCTest
@@ -116,16 +117,29 @@ final class ScreenTests: XCTestCase {
   }
 }
 
+/// SwiftUI builds its accessibility elements only for an assistive client. This turns on the
+/// simulator's accessibility runtime in this test process, as UI automation tools do.
+@MainActor
+private let accessibilityOn: Bool = {
+  guard let lib = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
+    let setEnabled = dlsym(lib, "_AXSSetAutomationEnabled")
+  else { return false }
+  unsafeBitCast(setEnabled, to: (@convention(c) (Int32) -> Void).self)(1)
+  RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+  return true
+}()
+
 /// The accessibility labels `view` shows in a phone-sized window, in no particular order.
 @MainActor
 func accessibilityLabels(_ view: some View) throws -> [String] {
+  XCTAssertTrue(accessibilityOn, "could not turn on the accessibility runtime")
   let scene = try XCTUnwrap(
     UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
   let window = UIWindow(windowScene: scene)
   window.frame = CGRect(x: 0, y: 0, width: 430, height: 2400)
   let host = UIHostingController(rootView: view)
   window.rootViewController = host
-  window.isHidden = false
+  window.makeKeyAndVisible()
   defer { window.isHidden = true }
   host.view.layoutIfNeeded()
   RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))

@@ -95,7 +95,7 @@ echo "enroll_status: $status"
 [[ $status == waiting ]] || { echo "e2e: enroll_status is $status, want waiting" >&2; exit 1; }
 
 # Every answer and the removal reached the real server, signed as it verifies.
-for status in allow deny fraud; do
-  expect_log "msg=\"challenge answered\" .* status=$status " "$seeded"
+for answer in 'approved reason=""' 'denied reason=cancel' 'denied reason=not_me'; do
+  expect_log "msg=\"challenge answered\" .* status=$answer" "$seeded"
 done
 expect_log 'msg="device removed"' "$seeded"
