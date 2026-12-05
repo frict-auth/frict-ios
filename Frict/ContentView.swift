@@ -181,6 +181,7 @@ struct AccountRow: View {
     HStack {
       VStack(alignment: .leading, spacing: 2) {
         Text(account.label).lineLimit(1).truncationMode(.middle)
+        Text(accountsExplanation).font(.caption)
         Text(account.host).font(.subheadline).foregroundStyle(.secondary)
           .lineLimit(1).truncationMode(.middle)
         if state.keyLost != nil {
