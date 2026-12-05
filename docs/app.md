@@ -35,18 +35,38 @@ is the reference; this page says where iOS differs.
   (AVFoundation `AVCaptureMetadataOutput`) and accepts only a code that passes
   the same check; anything else is shown as rejected. It stops at the first
   activation link. Frames stay on the phone.
-- Enrolling creates both keys and sends the enroll request signed with
-  `device_key`, with fid `no-fid` (no push yet). The account is saved once
-  the server accepts; otherwise the new keys are deleted.
+- Enrolling creates both keys, proves them with App Attest (below) and sends
+  the enroll request signed with `device_key`, with fid `no-fid` (no push
+  yet). The account is saved once the server accepts; otherwise the new keys
+  are deleted.
 - Every request sends `Frict-App-Version: <CFBundleVersion>`. HTTP 426
   `app_update_required` shows "Update Frict" and does nothing else.
 
 ### Attestation
 
-The request carries no `attestation`. frict-server requires an Android
-Keystore attestation chain for both keys in every mode, so it refuses an
-iPhone's enrollment (`401`, `bad_enroll_body` in its security log). App
-Attest is not implemented.
+App Attest can't attest Secure Enclave keys, only its own. Each enrollment
+makes a new App Attest key (`DCAppAttestService.generateKey`), then:
+
+1. attests it with `clientDataHash` = SHA-256 of the activation code;
+2. asserts with it, `clientDataHash` = SHA-256 of
+   `frict-app-attest-enroll-v1\n<user_id>\n<code>\n<device_key>\n<approval_key>`,
+   the keys base64url as the body carries them.
+
+The body's `app_attest` holds `key_id` (the key ID re-encoded base64url),
+`attestation` and `assertion`, as frict-server's
+[device-protocol.md](https://github.com/frict-auth/frict-server/blob/main/docs/device-protocol.md#enroll-signed-with-device_key)
+specifies.
+
+This proves the genuine Frict app on a genuine iPhone sent these two public
+keys for this user and code. It does not prove where the keys live: that
+they are in the Secure Enclave rests on the app's own code, unlike Android,
+where the Keystore attests each key.
+
+A device without App Attest (`isSupported` false) can't enroll. The app
+sets no App Attest environment entitlement, so development-signed builds
+use Apple's development environment, which frict-server accepts only with
+`FRICT_APP_ATTEST_ENV=development`; TestFlight and App Store builds use
+production.
 
 ## Keys
 
@@ -73,8 +93,11 @@ window.
 
 ### Simulator
 
-The simulator has no Secure Enclave. Only a Debug build for the simulator
-(`#if DEBUG && targetEnvironment(simulator)`) makes software keychain keys
-instead, with no user check; every other build has no software path to
-choose. The unit job runs `ReleaseBuildTests` in the Release configuration to
-show a Release build picks the Secure Enclave.
+The simulator has neither a Secure Enclave nor App Attest. Only a Debug
+build for the simulator (`#if DEBUG && targetEnvironment(simulator)`) makes
+software keychain keys instead, with no user check, and emulates App Attest
+with software keys under a test CA (`TestAppAttester`), which frict-server
+refuses because it is not Apple's root. Every other build has no software
+path to choose. The unit job runs `ReleaseBuildTests` in the Release
+configuration to show a Release build picks the Secure Enclave and
+`DCAppAttestService`.
