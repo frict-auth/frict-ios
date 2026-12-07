@@ -3,7 +3,8 @@
 # built from a frict-server checkout, behind TLS the simulator trusts: an
 # enrollment the server refuses (it trusts only Apple's App Attest root), and
 # one seeded through the server's own enroll handler under the test root,
-# which then approves, denies, reports and removes. Needs go and Xcode.
+# which then approves, denies and reports, then removes once Authentik has
+# all three results. Needs go and Xcode.
 #
 # Usage: scripts/e2e.sh FRICT_SERVER_DIR SIMULATOR_UDID OUT_DIR
 set -euo pipefail
@@ -67,17 +68,24 @@ pids+=($logins)
 
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl keychain "$udid" add-root-cert "$work/ca.pem"
-TEST_RUNNER_FRICT_E2E_LINK=$link TEST_RUNNER_FRICT_E2E_SEEDED_LINK=$seeded_link \
-  xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
-  -only-testing:FrictTests/EnrollE2ETests -only-testing:FrictTests/ApproveE2ETests \
-  -resultBundlePath "$out/e2e.xcresult" | tee "$out/xcodebuild.log"
-grep -q 'Executed 2 tests, with 0 failures' "$out/xcodebuild.log" ||
-  { echo "e2e: expected 2 tests run, none skipped" >&2; exit 1; }
+# Runs TESTS (-only-testing values) as OUT_DIR/NAME.xcresult and requires COUNT of them run.
+run_tests() {
+  local name=$1 count=$2
+  shift 2
+  TEST_RUNNER_FRICT_E2E_LINK=$link TEST_RUNNER_FRICT_E2E_SEEDED_LINK=$seeded_link \
+    xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
+    "${@/#/-only-testing:FrictTests/}" -resultBundlePath "$out/$name.xcresult" |
+    tee "$out/$name.log"
+  grep -q "Executed $count tests\?, with 0 failures" "$out/$name.log" ||
+    { echo "e2e: $name: expected $count tests run, none skipped" >&2; exit 1; }
+}
+run_tests e2e 2 EnrollE2ETests ApproveE2ETests/testApproveDenyNotMe
 
 wait "$logins"
 echo "logins: $(tr '\n' ' ' <"$out/auth.log")"
 [[ $(cat "$out/auth.log") == $'allow\ndeny\nfraud' ]] ||
   { echo "e2e: Authentik got $(cat "$out/auth.log"), want allow, deny, fraud" >&2; exit 1; }
+run_tests e2e-remove 1 ApproveE2ETests/testRemove
 after=$("$work/ios-e2e" auth "${duo[@]}" "$seeded")
 echo "login after removal: $after"
 [[ $after == http_400_40002 ]] || { echo "e2e: login after removal got $after" >&2; exit 1; }
