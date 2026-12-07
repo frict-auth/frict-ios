@@ -50,9 +50,9 @@ is the reference; this page says where iOS differs.
   the same check; anything else is shown as rejected. It stops at the first
   activation link. Frames stay on the phone.
 - Enrolling creates both keys, proves them with App Attest (below) and sends
-  the enroll request signed with `device_key`, with fid `no-fid` (no push
-  yet). The account is saved once the server accepts; otherwise the new keys
-  are deleted.
+  the enroll request signed with `device_key`, with fid `no-fid`; the FID
+  follows through `fid` as soon as the app has one (Push). The account is
+  saved once the server accepts; otherwise the new keys are deleted.
 
 ### Attestation
 
@@ -133,7 +133,48 @@ configuration to show a Release build picks the Secure Enclave and
 - An answer the server refuses as already answered or expired (`409`) or
   unknown (`404`) is shown as such and not retried. A shown challenge that
   leaves `pending` is withdrawn.
-- No push yet: requests appear only while the app is open.
+- Pushes bring the app to a request without waiting for a poll (Push).
+
+## Push
+
+frict-server sends each push through FCM, which forwards it to APNs. On
+iPhones it is a visible alert the server writes: "Sign-in request" / "Tap to
+approve or deny", the same for every account, with no label, host, username,
+IP or application. iOS shows it before any app code runs, so, unlike
+Android, the app cannot hold back a push for a user it doesn't know.
+
+- Firebase Messaging (Swift Package Manager, `firebase-ios-sdk` pinned to an
+  exact version; the Messaging product only, no Analytics) registers by
+  Firebase Installation ID (FID): `FirebaseMessagingInstallationIdEnabled`
+  is on, auto-init and app delegate swizzling are off, and the app hands
+  Firebase the APNs token itself.
+- Firebase is configured from `GoogleService-Info.plist` in the app bundle.
+  A build without one gets no pushes and polls; it logs that (`push`
+  category).
+- The FID belongs to the install, not an account. Once per launch with an
+  account, the app asks to notify (only the first time shows a prompt),
+  registers for remote notifications and with FCM, and sends each FID it is
+  given, at launch and whenever it changes, to every account's
+  `/device/v1/fid`, signed with that account's `device_key`. An account
+  enrolled later gets the known FID right after its enrollment.
+- A push's only field the app uses is `user_id`. Tapping it:
+  - for the one account with that user ID, opens the account list and asks
+    only that account's server for its request (`pending`, then
+    `challenge`), shown as the server returns it, never the push's
+    contents. A notification can outlive its request; the app then shows
+    nothing for it.
+  - for a pending removal (below), says "This account was removed." and
+    retries the removal.
+  - for no account, or more than one, does nothing and sends nothing.
+
+  Opening the app still polls every account, as it always does when it
+  comes to the foreground.
+- A push while the app is open is shown as a banner; for a pending removal
+  it also retries the removal.
+- After the last account is removed the app unregisters its FID from FCM,
+  even while removals are pending: a retry is signed with the kept
+  `device_key` and needs no push, and a server that still holds a pending
+  removal's enrollment would otherwise keep sending it sign-in alerts.
 
 ## Removal
 
@@ -142,7 +183,17 @@ configuration to show a Release build picks the Secure Enclave and
 - On `200` or `401` (already gone) the app deletes the saved account, then
   its two keys. The keys stay if the account can't be deleted.
 - If the server can't be reached or fails, the app says so and offers
-  "Remove anyway" (this phone only) or Cancel.
+  "Remove anyway" or Cancel.
+- Remove anyway saves a pending removal (host, user ID and the
+  `device_key`'s tag), then deletes the saved account, then its
+  `approval_key`. The `device_key` stays so the server can still be told.
+  A pending removal isn't shown and doesn't count toward the 10 accounts.
+- Each time the app comes to the foreground, and when a push for its user ID
+  arrives or is tapped, the app sends `remove` again, signed with the kept
+  `device_key`. On `200` or `401` (already gone) it deletes the pending
+  removal, then the `device_key`; any other answer keeps both for the next
+  try. A pending removal whose `device_key` is gone is dropped without a
+  request, as the server can no longer be told.
 - After the last account, the app returns to enrollment.
 
 ## Key loss
@@ -153,7 +204,7 @@ configuration to show a Release build picks the Secure Enclave and
 - A lost key shows "This account can't approve sign-ins" on its row; tapping
   it explains why for that key and unlock mode and offers removal. Without
   the `device_key` the server can't be told, so removal ends in "Remove
-  anyway".
+  anyway", and nothing is retried.
 - iOS deletes every approval_key when the passcode is turned off. A "Face
   ID or Touch ID only" key whose biometry changed may stay in the keychain
   but refuse to sign; that shows as "Cannot use the approval key".
