@@ -258,6 +258,7 @@
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Frict;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Frict uses the camera to scan the activation QR code. Frames stay on this phone.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Frict uses Face ID to approve or deny sign-ins.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -278,6 +279,7 @@
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Frict;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Frict uses the camera to scan the activation QR code. Frames stay on this phone.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Frict uses Face ID to approve or deny sign-ins.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
