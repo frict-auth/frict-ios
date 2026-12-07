@@ -13,68 +13,72 @@ final class ApproveE2ETests: XCTestCase {
   let store = KeychainAccountStore(service: "app.frict.ios.e2e.approve")
 
   func seededLink() throws -> String {
+    guard let link = ProcessInfo.processInfo.environment["FRICT_E2E_SEEDED_LINK"] else {
+      throw XCTSkip("FRICT_E2E_SEEDED_LINK is not set: run scripts/e2e.sh")
+    }
+    return link
+  }
+
+  func testApproveDenyNotMe() async throws {
     #if DEBUG && targetEnvironment(simulator)
-      guard let link = ProcessInfo.processInfo.environment["FRICT_E2E_SEEDED_LINK"] else {
-        throw XCTSkip("FRICT_E2E_SEEDED_LINK is not set: run scripts/e2e.sh")
+      let link = try seededLink()
+      let vectors = try AppAttestVectors.load()
+      let model = AppModel(
+        store: store, attester: TestAppAttester(ca: try vectors.testCA(), appID: vectors.appID))
+      model.link = link
+      await model.enroll()
+      guard case .name(let enrolled) = model.screen else {
+        return XCTFail("not enrolled: \(model.message ?? "")")
       }
-      return link
+      model.saveName(enrolled)
+      defer { model.stopPolling() }
+      let account = try XCTUnwrap(model.accounts.first)
+      XCTAssertEqual(account.label, "ios-e2e-approve @ localhost")
+
+      var answered: [String] = []
+      for answer in Answer.allCases {
+        let challenge = try await nextChallenge(model, account, after: answered)
+        XCTAssertEqual(challenge.username, "e2e-user")
+        XCTAssertEqual(challenge.ipaddr, "203.0.113.7")
+        XCTAssertEqual(
+          challenge.pushinfo,
+          [
+            PushInfoField(name: "Domain", value: "auth.example.org"),
+            PushInfoField(name: "Application", value: "Wiki"),
+          ])
+
+        await model.answer(account, answer)
+
+        XCTAssertEqual(model.state(account).status, Frict.answered(answer))
+        answered.append(challenge.id)
+      }
+
+      let replay = await Approvals(
+        account: account, api: HTTPSDeviceAPI(),
+        deviceSigner: { try keychainDeviceSigner(account.keys) },
+        unixSeconds: { Int64(Date().timeIntervalSince1970) }
+      ).answer(answered[0], .approve, approvalSigner: try storedSigner(account.keys.approval))
+      XCTAssertEqual(replay, .notPending, "an answered challenge stays answered")
     #else
       throw XCTSkip("the e2e runs a Debug simulator build")
     #endif
   }
 
-  func testApproveDenyNotMe() async throws {
-    let link = try seededLink()
-    let vectors = try AppAttestVectors.load()
-    let model = AppModel(
-      store: store, attester: TestAppAttester(ca: try vectors.testCA(), appID: vectors.appID))
-    model.link = link
-    await model.enroll()
-    guard case .name(let enrolled) = model.screen else {
-      return XCTFail("not enrolled: \(model.message ?? "")")
-    }
-    model.saveName(enrolled)
-    defer { model.stopPolling() }
-    let account = try XCTUnwrap(model.accounts.first)
-    XCTAssertEqual(account.label, "ios-e2e-approve @ localhost")
-
-    var answered: [String] = []
-    for answer in Answer.allCases {
-      let challenge = try await nextChallenge(model, account, after: answered)
-      XCTAssertEqual(challenge.username, "e2e-user")
-      XCTAssertEqual(challenge.ipaddr, "203.0.113.7")
-      XCTAssertEqual(
-        challenge.pushinfo,
-        [
-          PushInfoField(name: "Domain", value: "auth.example.org"),
-          PushInfoField(name: "Application", value: "Wiki"),
-        ])
-
-      await model.answer(account, answer)
-
-      XCTAssertEqual(model.state(account).status, Frict.answered(answer))
-      answered.append(challenge.id)
-    }
-
-    let replay = await Approvals(
-      account: account, api: HTTPSDeviceAPI(),
-      deviceSigner: { try keychainDeviceSigner(account.keys) },
-      unixSeconds: { Int64(Date().timeIntervalSince1970) }
-    ).answer(answered[0], .approve, approvalSigner: try storedSigner(account.keys.approval))
-    XCTAssertEqual(replay, .notPending, "an answered challenge stays answered")
-  }
-
   func testRemove() async throws {
-    _ = try seededLink()
-    let model = AppModel(store: store)
-    let account = try XCTUnwrap(model.accounts.first, "run testApproveDenyNotMe first")
+    #if DEBUG && targetEnvironment(simulator)
+      _ = try seededLink()
+      let model = AppModel(store: store)
+      let account = try XCTUnwrap(model.accounts.first, "run testApproveDenyNotMe first")
 
-    await model.remove(account)
+      await model.remove(account)
 
-    XCTAssertEqual(model.message, "Removed \(account.label).")
-    XCTAssertEqual(try store.load(), [])
-    XCTAssertThrowsError(try storedSigner(account.keys.device))
-    XCTAssertThrowsError(try storedSigner(account.keys.approval))
+      XCTAssertEqual(model.message, "Removed \(account.label).")
+      XCTAssertEqual(try store.load(), [])
+      XCTAssertThrowsError(try storedSigner(account.keys.device))
+      XCTAssertThrowsError(try storedSigner(account.keys.approval))
+    #else
+      throw XCTSkip("the e2e runs a Debug simulator build")
+    #endif
   }
 
   /// The first challenge shown for `account` that is not one of `seen`.
