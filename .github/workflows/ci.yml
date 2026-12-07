@@ -14,8 +14,8 @@ permissions:
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-  # The frict-server commit the e2e job builds; FrictTests/signing-vectors.json comes from it too.
-  FRICT_SERVER_COMMIT: 0835d69371082d95f5e050e534ca1822a1335622
+  # The frict-server commit the e2e job builds; FrictTests/*-vectors.json come from it too.
+  FRICT_SERVER_COMMIT: 0a86bdee1a834647c76eb29c8d5541c1965180dd
 
 jobs:
   build:

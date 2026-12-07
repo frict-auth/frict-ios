@@ -70,3 +70,29 @@ func account(_ i: Int, host: String = "api.example.org") -> Account {
     host: host, userID: "DU-test-\(i)", unlockMode: .biometryOrPasscode,
     keys: KeyTags(device: "d\(i)", approval: "a\(i)"), label: "account \(i)")
 }
+
+/// Records what App Attest is asked for and answers with placeholders.
+@MainActor
+final class FakeAttester: AppAttester {
+  let keyID: String
+  var error: (any Error)?
+  var attested: [(keyID: String, clientDataHash: Data)] = []
+  var asserted: [(keyID: String, clientDataHash: Data)] = []
+
+  init(keyID: String = Data(1...32).base64EncodedString()) { self.keyID = keyID }
+
+  func generateKey() async throws -> String {
+    if let error { throw error }
+    return keyID
+  }
+
+  func attestKey(_ keyID: String, clientDataHash: Data) async throws -> Data {
+    attested.append((keyID, clientDataHash))
+    return Data("attestation".utf8)
+  }
+
+  func generateAssertion(_ keyID: String, clientDataHash: Data) async throws -> Data {
+    asserted.append((keyID, clientDataHash))
+    return Data("assertion".utf8)
+  }
+}

@@ -25,7 +25,8 @@ final class AppModel {
 
   init(store: any AccountStore = KeychainAccountStore(), api: any DeviceAPI = HTTPSDeviceAPI()) {
     self.store = store
-    enroller = Enroller(keys: platformKeyMaker(), store: store, api: api)
+    enroller = Enroller(
+      keys: platformKeyMaker(), attester: platformAttester(), store: store, api: api)
     accounts = (try? store.load()) ?? []
     screen = accounts.isEmpty ? .enroll : .accounts
   }
@@ -105,6 +106,8 @@ func describe(_ result: EnrollResult) -> String {
   case .keysUnavailable(let reason):
     "Couldn't create keys. A passcode is required, and Face ID or Touch ID for that unlock "
       + "mode. (\(reason))"
+  case .attestationFailed(let reason):
+    "This iPhone couldn't prove to the server that it runs the genuine Frict app. (\(reason))"
   case .rejected(let status): "The server refused the enrollment (HTTP \(status))."
   case .updateRequired: "Update Frict: this server needs a newer version of the app."
   case .networkError(let reason): "Couldn't reach the server: \(reason)"

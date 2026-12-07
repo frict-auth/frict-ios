@@ -30,13 +30,15 @@ real frict-server (`scripts/e2e.sh`; needs Go). How the app behaves:
 tests. Adding, renaming or deleting a file needs no change to
 `project.pbxproj`; only build settings and targets do.
 
-## Signing vectors
+## Test vectors
 
-`FrictTests/signing-vectors.json` is made by frict-server's own signing and
-verification code, so the unit tests prove both sides build the same signed
-bytes and `Authorization` header. After a protocol change, regenerate it
-(needs docker):
+frict-server's own code makes `FrictTests/signing-vectors.json` and
+`FrictTests/app-attest-vectors.json`, so the unit tests prove both sides
+build the same signed bytes, `Authorization` header and App Attest client
+data. The App Attest file also holds the test CA the e2e job's simulator
+attests under. After a protocol change, regenerate both at the commit in
+`FRICT_SERVER_COMMIT` (`.github/workflows/ci.yml`; needs docker):
 
 ```
-scripts/gen-signing-vectors.sh ../frict-server
+scripts/gen-vectors.sh ../frict-server <commit>
 ```

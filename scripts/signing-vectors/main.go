@@ -1,5 +1,5 @@
 // Command signing-vectors prints device-signing test vectors made by
-// frict-server's own code. scripts/gen-signing-vectors.sh copies it into a
+// frict-server's own code. scripts/gen-vectors.sh copies it into a
 // frict-server source tree, because it imports that module's internal
 // packages.
 package main
