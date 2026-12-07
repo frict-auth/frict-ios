@@ -50,7 +50,7 @@ func removeHere(
   return true
 }
 
-/// Tells `removal`'s server again. Once it confirms (`200`, or `401`: already gone), or the
+/// Tells `removal`'s server again. Once it confirms (`200`, or `404`: already gone), or the
 /// device_key is gone so it never can, the pending removal is dropped, then its device_key
 /// deleted. Returns whether the removal is done.
 @MainActor

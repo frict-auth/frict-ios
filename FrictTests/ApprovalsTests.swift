@@ -387,7 +387,7 @@ final class RemovalTests: XCTestCase {
   }
 
   func testServerFirstThenAccountThenKeys() async throws {
-    for status in [200, 401] {
+    for status in [200, 404] {
       let log = EventLog()
       let api = server(json("{}", status: status), log)
       let store = LoggingStore([alice, bob], log: log)
@@ -407,6 +407,7 @@ final class RemovalTests: XCTestCase {
   func testServerNotToldKeepsEverythingAndOffersRemoveAnyway() async {
     for response in [
       DeviceResponse.networkError("offline"), json(#"{"error":"internal"}"#, status: 500),
+      json(#"{"error":"unauthorized"}"#, status: 401),
     ] {
       let log = EventLog()
       let api = server(response, log)

@@ -180,8 +180,8 @@ Android, the app cannot hold back a push for a user it doesn't know.
 
 - Remove asks for confirmation naming the account, then sends
   `/device/v1/remove` signed with its `device_key`.
-- On `200` or `401` (already gone) the app deletes the saved account, then
-  its two keys. The keys stay if the account can't be deleted.
+- On `200` or `404` (already gone) the app deletes the saved account, then
+  its two keys. `401` is a failure like any other. The keys stay if the account can't be deleted.
 - If the server can't be reached or fails, the app says so and offers
   "Remove anyway" or Cancel.
 - Remove anyway saves a pending removal (host, user ID and the
@@ -190,8 +190,8 @@ Android, the app cannot hold back a push for a user it doesn't know.
   A pending removal isn't shown and doesn't count toward the 10 accounts.
 - Each time the app comes to the foreground, and when a push for its user ID
   arrives or is tapped, the app sends `remove` again, signed with the kept
-  `device_key`. On `200` or `401` (already gone) it deletes the pending
-  removal, then the `device_key`; any other answer keeps both for the next
+  `device_key`. On `200` or `404` (already gone) it deletes the pending
+  removal, then the `device_key`; any other answer, `401` included, keeps both for the next
   try. A pending removal whose `device_key` is gone is dropped without a
   request, as the server can no longer be told.
 - After the last account, the app returns to enrollment.

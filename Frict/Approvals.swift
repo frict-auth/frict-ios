@@ -85,7 +85,7 @@ enum AnswerResult: Equatable {
 
 enum ServerRemoval: Equatable {
   case removed
-  /// 401: the server holds no enrollment this key signs for, or the clock is off.
+  /// 404: the server holds no enrollment for this user.
   case alreadyGone
   /// The server could not be reached, failed or refused; it may still hold the enrollment.
   case notTold(String)
@@ -200,7 +200,7 @@ struct Approvals {
     switch response {
     case .updateRequired: return .updateRequired
     case .ok(200, _): return .removed
-    case .ok(401, _): return .alreadyGone
+    case .ok(404, _): return .alreadyGone
     default: return .notTold(describe(response))
     }
   }

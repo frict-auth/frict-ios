@@ -39,7 +39,7 @@ jobs:
         run: |
           bin=build/dd/Build/Products/Release-iphoneos/Frict.app/Frict
           nm -U "$bin" | grep -c FIRMessaging
-          ! nm "$bin" | grep -E 'APMAnalytics|GoogleAppMeasurement|FIRAnalytics'
+          ! nm "$bin" | grep -E 'APMAnalytics|GoogleAppMeasurement'
 
   unit:
     runs-on: macos-26

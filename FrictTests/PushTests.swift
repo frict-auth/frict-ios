@@ -263,7 +263,7 @@ final class PendingRemovalTests: XCTestCase {
   func testFailedRetryKeepsTheDeviceKey() async {
     for response in [
       DeviceResponse.networkError("offline"), json(#"{"error":"internal"}"#, status: 500),
-      .updateRequired,
+      .updateRequired, json(#"{"error":"unauthorized"}"#, status: 401),
     ] {
       ring = KeyRing([alice, bob])
       pending = MemoryPendingRemovalStore()
@@ -279,7 +279,7 @@ final class PendingRemovalTests: XCTestCase {
   }
 
   func testConfirmedRetryDeletesTheRecordThenTheDeviceKey() async throws {
-    for status in [200, 401] {
+    for status in [200, 404] {
       ring = KeyRing([alice, bob])
       pending = MemoryPendingRemovalStore()
       let model = await removedAnyway()
