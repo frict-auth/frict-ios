@@ -11,6 +11,7 @@ import XCTest
 @MainActor
 final class ApproveE2ETests: XCTestCase {
   let store = KeychainAccountStore(service: "app.frict.ios.e2e.approve")
+  let pending = KeychainPendingRemovalStore(service: "app.frict.ios.e2e.approve")
 
   func seededLink() throws -> String {
     guard let link = ProcessInfo.processInfo.environment["FRICT_E2E_SEEDED_LINK"] else {
@@ -24,7 +25,8 @@ final class ApproveE2ETests: XCTestCase {
       let link = try seededLink()
       let vectors = try AppAttestVectors.load()
       let model = AppModel(
-        store: store, attester: TestAppAttester(ca: try vectors.testCA(), appID: vectors.appID))
+        store: store, pending: pending, registrar: FakeRegistrar(),
+        attester: TestAppAttester(ca: try vectors.testCA(), appID: vectors.appID))
       model.link = link
       await model.enroll()
       guard case .name(let enrolled) = model.screen else {
@@ -67,7 +69,7 @@ final class ApproveE2ETests: XCTestCase {
   func testRemove() async throws {
     #if DEBUG && targetEnvironment(simulator)
       _ = try seededLink()
-      let model = AppModel(store: store)
+      let model = AppModel(store: store, pending: pending, registrar: FakeRegistrar())
       let account = try XCTUnwrap(model.accounts.first, "run testApproveDenyNotMe first")
 
       await model.remove(account)

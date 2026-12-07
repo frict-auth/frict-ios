@@ -27,9 +27,19 @@ jobs:
         with:
           persist-credentials: false
       - run: xcodebuild -version
+      - name: resolve packages (TEMPORARY, prints Package.resolved)
+        run: |
+          xcodebuild -resolvePackageDependencies -project Frict.xcodeproj -scheme Frict
+          cat Frict.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
       - run: >-
           xcodebuild build -project Frict.xcodeproj -scheme Frict -configuration Release
-          -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+          -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -derivedDataPath build/dd
+      # Firebase Messaging only: no Analytics (GoogleAppMeasurement) is linked.
+      - name: linked Firebase products
+        run: |
+          bin=build/dd/Build/Products/Release-iphoneos/Frict.app/Frict
+          nm -U "$bin" | grep -c FIRMessaging
+          ! nm "$bin" | grep -E 'APMAnalytics|GoogleAppMeasurement|FIRAnalytics'
 
   unit:
     runs-on: macos-26
@@ -68,13 +78,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist
-      - run: xcrun swift-format lint --strict --recursive Frict FrictTests
+      - run: plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist Config/Frict.entitlements
+      - run: xcrun swift-format lint --strict --recursive Frict FrictTests FrictUITests
 
   e2e:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

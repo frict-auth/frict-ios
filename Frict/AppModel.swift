@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import os
 
 /// What the app shows for one account besides the account itself.
 struct AccountState: Equatable {
@@ -43,29 +44,41 @@ final class AppModel {
   var showingAbout = false
 
   private let store: any AccountStore
+  private let pending: any PendingRemovalStore
+  private let registrar: any PushRegistrar
   private let api: any DeviceAPI
   private let keys: any KeyMaker
   private let unlocker: any ApprovalUnlocker
   private let deviceSigner: (KeyTags) throws -> Signer
   private let holds: (String) -> Bool
+  private let deleteKey: (String) -> Void
   private let unixSeconds: () -> Int64
   private let enroller: Enroller
   private var pollTasks: [KeyTags: Task<Void, Never>] = [:]
+  private var pushRegistered = false
+  /// This app's FID, once registered for pushes.
+  private(set) var fid: String?
 
   init(
-    store: any AccountStore = KeychainAccountStore(), api: any DeviceAPI = HTTPSDeviceAPI(),
+    store: any AccountStore = KeychainAccountStore(),
+    pending: any PendingRemovalStore = KeychainPendingRemovalStore(),
+    registrar: any PushRegistrar, api: any DeviceAPI = HTTPSDeviceAPI(),
     keys: any KeyMaker = platformKeyMaker(), attester: any AppAttester = platformAttester(),
     unlocker: any ApprovalUnlocker = platformUnlocker(),
     deviceSigner: @escaping (KeyTags) throws -> Signer = keychainDeviceSigner,
     holds: @escaping (String) -> Bool = keychainHolds,
+    deleteKey: @escaping (String) -> Void = Frict.deleteKey,
     unixSeconds: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970) }
   ) {
     self.store = store
+    self.pending = pending
+    self.registrar = registrar
     self.api = api
     self.keys = keys
     self.unlocker = unlocker
     self.deviceSigner = deviceSigner
     self.holds = holds
+    self.deleteKey = deleteKey
     self.unixSeconds = unixSeconds
     enroller = Enroller(
       keys: keys, attester: attester, store: store, api: api, unixSeconds: unixSeconds)
@@ -77,12 +90,81 @@ final class AppModel {
 
   var updateRequired: Bool { states.values.contains { $0.updateRequired } }
 
-  /// The app came to the screen: check every account's keys and poll each.
+  /// The app came to the screen: check every account's keys, poll each, register for pushes
+  /// and retry pending removals.
   func foreground() {
     for account in accounts {
       if let lost = lostKey(account.keys, holds: holds) { lose(account, lost) }
     }
     startPolling()
+    registerForPush()
+    Task { await retryPendingRemovals() }
+  }
+
+  /// Once per launch with an account: each FID reported goes to every account's server.
+  private func registerForPush() {
+    guard !pushRegistered, !accounts.isEmpty else { return }
+    pushRegistered = true
+    registrar.register { [weak self] fid in Task { await self?.registered(fid) } }
+  }
+
+  /// Sends a new FID to every account's server, each at once.
+  func registered(_ fid: String) async {
+    self.fid = fid
+    await withTaskGroup(of: Void.self) { group in
+      for account in accounts { group.addTask { await self.sendFID(fid, to: account) } }
+    }
+  }
+
+  private func sendFID(_ fid: String, to account: Account) async {
+    switch await approvals(account).sendFID(fid) {
+    case .sent: pushLog.info("FID sent")
+    case .updateRequired: update(account) { $0.updateRequired = true }
+    case .failed(let reason): pushLog.error("FID not sent: \(reason, privacy: .public)")
+    }
+  }
+
+  /// Tells each pending removal's server again.
+  func retryPendingRemovals() async {
+    for removal in (try? pending.load()) ?? [] { await retry(removal) }
+  }
+
+  private func retry(_ removal: PendingRemoval) async {
+    let client = Approvals(
+      host: removal.host, userID: removal.userID, api: api,
+      deviceSigner: { [deviceSigner] in
+        try deviceSigner(KeyTags(device: removal.deviceKey, approval: ""))
+      }, unixSeconds: unixSeconds)
+    _ = await retryRemoval(
+      removal, tellServer: { await client.remove() }, pending: pending, holds: holds,
+      deleteKey: deleteKey)
+  }
+
+  /// A push notification was tapped. Only its user ID is used: the one account with it shows
+  /// its request as its own server returns it; for a pending removal the app says the account
+  /// was removed and retries; anything else does nothing.
+  func openPush(userID: String?) async {
+    switch pushTarget(userID: userID, accounts: accounts, pending: (try? pending.load()) ?? []) {
+    case .account(let account):
+      if screen == .enroll || screen == .scanning { screen = .accounts }
+      guard state(account).challenge == nil, state(account).keyLost == nil else { return }
+      let poll = await approvals(account).poll(shownID: nil)
+      apply(account, poll.update)
+    case .removed(let removal):
+      message = removedMessage
+      await retry(removal)
+    case .nothing:
+      pushLog.info("push for no single account: ignored")
+    }
+  }
+
+  /// A push arrived while the app is open.
+  func pushArrived(userID: String?) async {
+    if case .removed(let removal) = pushTarget(
+      userID: userID, accounts: accounts, pending: (try? pending.load()) ?? [])
+    {
+      await retry(removal)
+    }
   }
 
   /// Polls every account that has no poll running, each on its own task, so a slow or dead
@@ -215,10 +297,10 @@ final class AppModel {
     }
   }
 
-  /// Deletes the account from this phone only; its server keeps the enrollment.
+  /// Deletes the account from this phone; its server is told again later.
   func removeAnyway(_ account: Account) {
     serverNotTold = nil
-    if unenroll(account, store: store, deleteKeys: { [keys] in keys.delete($0) }) {
+    if removeHere(account, store: store, pending: pending, deleteKey: deleteKey) {
       removed(account)
     } else {
       update(account) { $0.status = "Could not remove the account from this phone." }
@@ -230,7 +312,12 @@ final class AppModel {
     states[account.keys] = nil
     pollTasks.removeValue(forKey: account.keys)?.cancel()
     message = "Removed \(account.label)."
-    if accounts.isEmpty { screen = .enroll }
+    if accounts.isEmpty {
+      screen = .enroll
+      registrar.unregister()
+      pushRegistered = false
+      fid = nil
+    }
   }
 
   private func approvals(_ account: Account) -> Approvals {
@@ -255,6 +342,8 @@ final class AppModel {
     let result = await enroller.enroll(link, mode: mode)
     if case .enrolled(let account) = result {
       accounts = (try? store.load()) ?? accounts + [account]
+      if let fid { await sendFID(fid, to: account) }
+      registerForPush()
       link = ""
       label = account.label
       message = nil
@@ -306,6 +395,9 @@ final class AppModel {
 
   private let cameraRefused = "Camera access is off. Paste or open the activation link instead."
 }
+
+let removedMessage = "This account was removed."
+let pushLog = Logger(subsystem: "app.frict.ios", category: "push")
 
 /// What the unlock prompt says: the answer and the account it is for.
 func unlockReason(_ answer: Answer, _ account: Account) -> String {

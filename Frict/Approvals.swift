@@ -96,11 +96,32 @@ enum ServerRemoval: Equatable {
 /// device_key, answers only with a signer the caller got by unlocking its approval_key.
 @MainActor
 struct Approvals {
-  let account: Account
+  let host: String
+  let userID: String
   let api: any DeviceAPI
   /// The account's device_key; throws `KeyLost` once the keychain no longer holds it.
   let deviceSigner: () throws -> Signer
   let unixSeconds: () -> Int64
+
+  init(
+    host: String, userID: String, api: any DeviceAPI, deviceSigner: @escaping () throws -> Signer,
+    unixSeconds: @escaping () -> Int64
+  ) {
+    self.host = host
+    self.userID = userID
+    self.api = api
+    self.deviceSigner = deviceSigner
+    self.unixSeconds = unixSeconds
+  }
+
+  init(
+    account: Account, api: any DeviceAPI, deviceSigner: @escaping () throws -> Signer,
+    unixSeconds: @escaping () -> Int64
+  ) {
+    self.init(
+      host: account.host, userID: account.userID, api: api, deviceSigner: deviceSigner,
+      unixSeconds: unixSeconds)
+  }
 
   /// One poll, given the ID of the challenge on screen, if any.
   func poll(shownID: String?) async -> Poll {
@@ -184,13 +205,28 @@ struct Approvals {
     }
   }
 
+  /// Tells the server where to push to.
+  func sendFID(_ fid: String) async -> FIDUpdate {
+    let response: DeviceResponse
+    do {
+      response = try await post(fidPath, ["fid": fid], try deviceSigner())
+    } catch {
+      return .failed(String(describing: error))
+    }
+    switch response {
+    case .updateRequired: return .updateRequired
+    case .ok(200, _): return .sent
+    default: return .failed(describe(response))
+    }
+  }
+
   private func post(_ path: String, _ fields: [String: String], _ signer: Signer) async throws
     -> DeviceResponse
   {
     let body = try requestBody(fields)
     let auth = try authorization(
-      signer: signer, userID: account.userID, unixSeconds: unixSeconds(), path: path, body: body)
-    return await api.post(host: account.host, path: path, body: body, authorization: auth)
+      signer: signer, userID: userID, unixSeconds: unixSeconds(), path: path, body: body)
+    return await api.post(host: host, path: path, body: body, authorization: auth)
   }
 }
 

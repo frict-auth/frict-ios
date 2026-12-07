@@ -38,6 +38,16 @@
                ReferencedContainer = "container:Frict.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "F10000000000000000000080"
+               BuildableName = "FrictUITests.xctest"
+               BlueprintName = "FrictUITests"
+               ReferencedContainer = "container:Frict.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

@@ -110,7 +110,8 @@ final class AppModelApprovalTests: XCTestCase {
 
   func model() -> AppModel {
     AppModel(
-      store: store, api: api, keys: keys, attester: FakeAttester(), unlocker: unlocker,
+      store: store, pending: MemoryPendingRemovalStore(), registrar: FakeRegistrar(), api: api,
+      keys: keys, attester: FakeAttester(), unlocker: unlocker,
       deviceSigner: ring.deviceSigner, holds: ring.holds, unixSeconds: { testNow })
   }
 
@@ -374,11 +375,15 @@ final class RemovalTests: XCTestCase {
     return api
   }
 
+  lazy var ring = KeyRing([alice, bob])
+  lazy var pending = MemoryPendingRemovalStore()
+
   func model(_ store: any AccountStore, _ api: FakeDeviceAPI, _ keys: FakeKeyMaker) -> AppModel {
-    let ring = KeyRing([alice, bob])
+    let ring = ring
     return AppModel(
-      store: store, api: api, keys: keys, attester: FakeAttester(), unlocker: FakeUnlocker(ring),
-      deviceSigner: ring.deviceSigner, holds: ring.holds, unixSeconds: { testNow })
+      store: store, pending: pending, registrar: FakeRegistrar(), api: api, keys: keys,
+      attester: FakeAttester(), unlocker: FakeUnlocker(ring), deviceSigner: ring.deviceSigner,
+      holds: ring.holds, deleteKey: { ring.keys[$0] = nil }, unixSeconds: { testNow })
   }
 
   func testServerFirstThenAccountThenKeys() async throws {
@@ -419,8 +424,15 @@ final class RemovalTests: XCTestCase {
       model.removeAnyway(alice)
 
       XCTAssertEqual(store.accounts, [bob])
-      XCTAssertEqual(keys.deleted, [alice.keys])
+      XCTAssertEqual(keys.deleted, [])
+      XCTAssertFalse(ring.holds(alice.keys.approval))
+      XCTAssertTrue(ring.holds(alice.keys.device), "kept until the server confirms")
+      XCTAssertEqual(
+        pending.removals,
+        [PendingRemoval(host: alice.host, userID: alice.userID, deviceKey: alice.keys.device)])
       XCTAssertNil(model.serverNotTold)
+      ring = KeyRing([alice, bob])
+      pending = MemoryPendingRemovalStore()
     }
   }
 
@@ -444,7 +456,8 @@ final class RemovalTests: XCTestCase {
     let ring = KeyRing([alice])
     ring.keys[alice.keys.device] = nil
     let model = AppModel(
-      store: store, api: api, keys: FakeKeyMaker(), attester: FakeAttester(),
+      store: store, pending: MemoryPendingRemovalStore(), registrar: FakeRegistrar(), api: api,
+      keys: FakeKeyMaker(), attester: FakeAttester(),
       unlocker: FakeUnlocker(ring), deviceSigner: ring.deviceSigner, holds: ring.holds,
       unixSeconds: { testNow })
 
