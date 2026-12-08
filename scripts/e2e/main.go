@@ -171,10 +171,10 @@ type fixedToken struct{}
 
 func (fixedToken) Token(context.Context) (string, error) { return "e2e", nil }
 
-// pushPayload sends a push for a new challenge for userID through
-// frict-server's FCM sender to a local stand-in for FCM, then writes what
-// APNs would deliver: the message's apns payload with its data fields at the
-// top level, as FCM forwards it, addressed to bundle for `simctl push`.
+// pushPayload sends an iOS push for a new challenge for userID through
+// frict-server's FCM sender to a local stand-in for FCM, then writes the
+// message's apns payload, which APNs delivers as is, addressed to bundle for
+// `simctl push`.
 func pushPayload(userID, bundle, out string) {
 	var sent struct {
 		Message struct {
@@ -195,14 +195,12 @@ func pushPayload(userID, bundle, out string) {
 	_, err = push.NewFCM(fcm.URL, "e2e", fixedToken{}, fcm.Client()).Send(context.Background(), push.Message{
 		FID:  "e2e-fid",
 		Data: map[string]string{"challenge_id": base64.RawURLEncoding.EncodeToString(id), "user_id": userID},
+		IOS:  true,
 	})
 	check(err)
 	payload := sent.Message.APNs.Payload
 	if payload["aps"] == nil {
 		log.Fatal("frict-server's FCM message has no apns.payload.aps")
-	}
-	for k, v := range sent.Message.Data {
-		payload[k] = v
 	}
 	payload["Simulator Target Bundle"] = bundle
 	raw, err := json.MarshalIndent(payload, "", "  ")
