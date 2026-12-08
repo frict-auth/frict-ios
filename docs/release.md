@@ -8,8 +8,8 @@
    GitHub release. Otherwise nothing more runs.
 2. `testflight` (environment `release`, macOS): fails naming every empty
    secret or variable or a non-numeric `ASC_APP_ID`, then imports the Apple
-   Distribution identity into a
-   keychain of its own, installs the App Store profile, writes
+   Distribution identity into a keychain of its own, installs the App Store
+   profile, writes
    `Frict/GoogleService-Info.plist` from its secret, archives with manual
    signing (`MARKETING_VERSION` `X.Y.Z`, `CURRENT_PROJECT_VERSION`
    `X*1000000 + Y*1000 + Z`, frict-android's versionCode) and exports an IPA.
