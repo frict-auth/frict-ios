@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Runs the release job's scripts against a throwaway self-signed identity and fake profile: a
+# correct IPA passes, and each defect is refused for its own reason. macOS only.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+team=25DWZ2G6YS other_team=ZZZZZZZZZZ bundle=app.frict.ios version=1.2.3 build=1002003
+
+work=$(mktemp -d)
+export KEYCHAIN="$work/frict-signing.keychain-db" ASC_KEYS_DIR="$work/private_keys"
+PROFILE_UUID=
+cleanup() { PROFILE_UUID="$PROFILE_UUID" "$here/remove-signing.sh"; rm -rf "$work"; }
+trap cleanup EXIT
+
+# The p12 is made as the owner makes it in docs/release.md: OpenSSL 3, default algorithms.
+openssl="$(brew --prefix openssl@3)/bin/openssl"
+"$openssl" version
+bash --version | head -n 1
+
+# identity NAME CN OU: a self-signed code-signing certificate and key, exported as NAME.p12.
+identity() {
+  "$openssl" req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$work/$1.key" -out "$work/$1.pem" \
+    -subj "/CN=$2/OU=$3/O=Frict test/C=FR" \
+    -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=critical,codeSigning 2> /dev/null
+  "$openssl" pkcs12 -export -inkey "$work/$1.key" -in "$work/$1.pem" -out "$work/$1.p12" -passout pass:test
+}
+
+# profile OUT TEAM GET_TASK_ALLOW [DEVICE]: a CMS-signed plist shaped like a provisioning profile.
+profile() {
+  local plist="$work/profile.plist" pb=/usr/libexec/PlistBuddy
+  rm -f "$plist"
+  $pb -c "Add :UUID string $(uuidgen)" -c "Add :Name string Frict test" \
+    -c "Add :TeamIdentifier array" -c "Add :TeamIdentifier:0 string $2" \
+    -c "Add :Entitlements dict" -c "Add :Entitlements:get-task-allow bool $3" \
+    -c "Add :Entitlements:application-identifier string $2.$bundle" "$plist" > /dev/null
+  if [[ -n "${4:-}" ]]; then
+    $pb -c "Add :ProvisionedDevices array" -c "Add :ProvisionedDevices:0 string $4" "$plist"
+  fi
+  "$openssl" cms -sign -nodetach -binary -outform DER -signer "$work/dist.pem" -inkey "$work/dist.key" \
+    -in "$plist" -out "$1"
+}
+
+# entitlements OUT TEAM APS [APP_ATTEST]
+entitlements() {
+  local pb=/usr/libexec/PlistBuddy
+  rm -f "$1"
+  $pb -c "Add :application-identifier string $2.$bundle" \
+    -c "Add :com.apple.developer.team-identifier string $2" \
+    -c "Add :aps-environment string $3" -c "Add :get-task-allow bool false" "$1" > /dev/null
+  if [[ -n "${4:-}" ]]; then
+    $pb -c "Add :com.apple.developer.devicecheck.appattest-environment string $4" "$1"
+  fi
+}
+
+# ipa OUT IDENTITY ENTITLEMENTS PROFILE BUILD FIREBASE_BUNDLE_ID: a signed app bundle, zipped as an IPA.
+ipa() {
+  local root="$work/ipa" app="$work/ipa/Payload/Frict.app" pb=/usr/libexec/PlistBuddy
+  rm -rf "$root"
+  mkdir -p "$app"
+  cp /usr/bin/true "$app/Frict"
+  $pb -c "Add :CFBundleExecutable string Frict" -c "Add :CFBundleIdentifier string $bundle" \
+    -c "Add :CFBundleShortVersionString string $version" -c "Add :CFBundleVersion string $5" \
+    "$app/Info.plist" > /dev/null
+  cp "$4" "$app/embedded.mobileprovision"
+  if [[ -n "$6" ]]; then
+    $pb -c "Add :BUNDLE_ID string $6" "$app/GoogleService-Info.plist" > /dev/null
+  fi
+  codesign --force --sign "$2" --keychain "$KEYCHAIN" --entitlements "$3" "$app"
+  (cd "$root" && ditto -c -k --keepParent Payload "$1")
+}
+
+failures=0
+passed() {
+  local name=$1 out
+  shift
+  if out=$("$@" 2>&1); then
+    echo "ok   $name: passed"
+  else
+    echo "FAIL $name: refused, expected to pass:"; echo "$out"; failures=$((failures + 1))
+  fi
+}
+refused() {
+  local name=$1 want=$2 out
+  shift 2
+  if out=$("$@" 2>&1); then
+    echo "FAIL $name: passed, expected a refusal:"; echo "$out"; failures=$((failures + 1))
+  elif grep -qF -- "$want" <<<"$out"; then
+    echo "ok   $name: refused: $(grep -F -- "$want" <<<"$out" | head -n 1)"
+  else
+    echo "FAIL $name: refused without '$want':"; echo "$out"; failures=$((failures + 1))
+  fi
+}
+
+identity dist "Apple Distribution: Frict Test ($team)" "$team"
+identity other "Apple Distribution: Other Team ($other_team)" "$other_team"
+identity dev "Apple Development: Frict Test ($team)" "$team"
+profile "$work/appstore.mobileprovision" "$team" false
+profile "$work/other.mobileprovision" "$other_team" false
+profile "$work/dev.mobileprovision" "$team" true 00008110-000000000000001E
+
+refused "missing secret" "missing from the release environment: IOS_PROFILE_BASE64 ASC_KEY_ID" \
+  env IOS_DIST_P12_BASE64=x IOS_PROFILE_BASE64= ASC_KEY_ID= \
+  "$here/check-inputs.sh" IOS_DIST_P12_BASE64 IOS_PROFILE_BASE64 ASC_KEY_ID
+refused "version not X.Y.Z" "is not X.Y.Z" "$here/build-number.sh" 1.1000.0
+
+PROFILE_UUID=$(IOS_DIST_P12_BASE64=$(base64 -i "$work/dist.p12") IOS_DIST_P12_PASSWORD=test \
+  IOS_PROFILE_BASE64=$(base64 -i "$work/appstore.mobileprovision") "$here/install-signing.sh")
+echo "installed profile $PROFILE_UUID into $KEYCHAIN"
+for name in other dev; do
+  security import "$work/$name.p12" -k "$KEYCHAIN" -f pkcs12 -P test -T /usr/bin/codesign > /dev/null
+done
+
+refused "Firebase config for another app" "is for bundle ID 'app.frict.android'" \
+  env GOOGLE_SERVICE_INFO_PLIST_BASE64="$(printf '%s' '<plist><dict><key>BUNDLE_ID</key><string>app.frict.android</string></dict></plist>' | base64)" \
+  "$here/write-firebase-config.sh" "$work/GoogleService-Info.plist" "$bundle"
+
+good_id="Apple Distribution: Frict Test ($team)"
+entitlements "$work/good.entitlements" "$team" production production
+entitlements "$work/no-attest.entitlements" "$team" production
+entitlements "$work/aps-dev.entitlements" "$team" development production
+entitlements "$work/other.entitlements" "$other_team" production production
+verify() { "$here/verify-ipa.sh" "$1" "$team" "$bundle" "$version" "$build"; }
+
+ipa "$work/good.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobileprovision" "$build" "$bundle"
+passed "correct IPA" verify "$work/good.ipa"
+
+ipa "$work/t.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobileprovision" "$build" ""
+refused "missing GoogleService-Info.plist" "GoogleService-Info.plist is missing" verify "$work/t.ipa"
+
+ipa "$work/t.ipa" "Apple Distribution: Other Team ($other_team)" "$work/other.entitlements" \
+  "$work/other.mobileprovision" "$build" "$bundle"
+refused "wrong team" "not an Apple Distribution identity of team $team" verify "$work/t.ipa"
+
+ipa "$work/t.ipa" "$good_id" "$work/no-attest.entitlements" "$work/appstore.mobileprovision" "$build" "$bundle"
+refused "missing App Attest entitlement" "appattest-environment is '<absent>'" verify "$work/t.ipa"
+
+ipa "$work/t.ipa" "$good_id" "$work/aps-dev.entitlements" "$work/appstore.mobileprovision" "$build" "$bundle"
+refused "aps-environment development" "aps-environment is 'development'" verify "$work/t.ipa"
+
+ipa "$work/t.ipa" "Apple Development: Frict Test ($team)" "$work/good.entitlements" \
+  "$work/appstore.mobileprovision" "$build" "$bundle"
+refused "Apple Development identity" "not an Apple Distribution identity" verify "$work/t.ipa"
+
+ipa "$work/t.ipa" "$good_id" "$work/good.entitlements" "$work/dev.mobileprovision" "$build" "$bundle"
+refused "development profile" "lists devices: not an App Store profile" verify "$work/t.ipa"
+
+ipa "$work/t.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobileprovision" 1 "$bundle"
+refused "wrong build number" "CFBundleVersion is '1', not '$build'" verify "$work/t.ipa"
+
+PROFILE_UUID="$PROFILE_UUID" "$here/remove-signing.sh"
+if security list-keychains -d user | grep -qF "$KEYCHAIN" || [[ -e "$KEYCHAIN" ]]; then
+  echo "FAIL remove-signing.sh left $KEYCHAIN"; failures=$((failures + 1))
+else
+  echo "ok   remove-signing.sh deleted the keychain"
+fi
+PROFILE_UUID=
+
+echo "$failures failure(s)"
+[[ "$failures" -eq 0 ]]

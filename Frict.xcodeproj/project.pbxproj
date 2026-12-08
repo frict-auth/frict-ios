@@ -353,7 +353,7 @@
 		F10000000000000000000052 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/Frict.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Config/Frict-Release.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
@@ -369,6 +369,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.frict.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(FRICT_APP_STORE_PROFILE)";
 			};
 			name = Release;
 		};
