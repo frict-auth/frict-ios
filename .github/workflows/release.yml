@@ -90,15 +90,7 @@ jobs:
           MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD"
       - name: export IPA
         run: |
-          plutil -create xml1 build/ExportOptions.plist
-          plutil -insert method -string app-store-connect build/ExportOptions.plist
-          plutil -insert destination -string export build/ExportOptions.plist
-          plutil -insert signingStyle -string manual build/ExportOptions.plist
-          plutil -insert signingCertificate -string "Apple Distribution" build/ExportOptions.plist
-          plutil -insert teamID -string "$TEAM_ID" build/ExportOptions.plist
-          plutil -insert manageAppVersionAndBuildNumber -bool NO build/ExportOptions.plist
-          plutil -insert provisioningProfiles -dictionary build/ExportOptions.plist
-          plutil -insert "provisioningProfiles.$BUNDLE_ID" -string "$PROFILE_UUID" build/ExportOptions.plist
+          scripts/release/export-options.sh build/ExportOptions.plist "$TEAM_ID" "$BUNDLE_ID" "$PROFILE_UUID"
           xcodebuild -exportArchive -archivePath build/Frict.xcarchive -exportPath build/export \
             -exportOptionsPlist build/ExportOptions.plist
       - name: verify IPA

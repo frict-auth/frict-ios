@@ -113,6 +113,24 @@ refused "Firebase config for another app" "is for bundle ID 'app.frict.android'"
   env GOOGLE_SERVICE_INFO_PLIST_BASE64="$(printf '%s' '<plist><dict><key>BUNDLE_ID</key><string>app.frict.android</string></dict></plist>' | base64)" \
   "$here/write-firebase-config.sh" "$work/GoogleService-Info.plist" "$bundle"
 
+# export_options_check: refuses unless export-options.sh writes each key with the release job's value.
+export_options_check() {
+  local plist="$work/ExportOptions.plist" key_value key want got bad=()
+  "$here/export-options.sh" "$plist" "$team" "$bundle" "$PROFILE_UUID"
+  for key_value in "method=app-store-connect" "destination=export" "signingStyle=manual" \
+    "signingCertificate=Apple Distribution" "teamID=$team" "manageAppVersionAndBuildNumber=false" \
+    "provisioningProfiles:$bundle=$PROFILE_UUID"; do
+    key=${key_value%%=*} want=${key_value#*=}
+    got=$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2> /dev/null) || got="<absent>"
+    [[ "$got" == "$want" ]] || bad+=("$key is '$got', not '$want'")
+  done
+  if (( ${#bad[@]} )); then
+    printf 'ExportOptions.plist %s\n' "${bad[@]}"
+    return 1
+  fi
+}
+passed "ExportOptions.plist maps $bundle to the profile UUID" export_options_check
+
 good_id="Apple Distribution: Frict Test ($team)"
 entitlements "$work/good.entitlements" "$team" production production
 entitlements "$work/no-attest.entitlements" "$team" production
