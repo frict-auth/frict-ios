@@ -79,8 +79,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist Config/Frict.entitlements
+      - run: >-
+          plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist Config/Frict.entitlements
+          Config/Frict-Release.entitlements
+      - name: no Firebase config in the repo (the release job injects it)
+        run: test -z "$(git ls-files '*GoogleService-Info.plist')"
       - run: xcrun swift-format lint --strict --recursive Frict FrictTests FrictUITests
+
+  release-gates:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/release/test-gates.sh
 
   e2e:
     if: github.event_name == 'push' || github.event_name == 'pull_request'

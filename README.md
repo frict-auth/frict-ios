@@ -29,6 +29,8 @@ gets pushes, built by the server's FCM sender and delivered with
 `simctl push`, which a UI test taps. How the app behaves:
 [docs/app.md](docs/app.md).
 
+Releases go to TestFlight from `main`: [docs/release.md](docs/release.md).
+
 ## The project file
 
 `Frict.xcodeproj` uses Xcode's synchronized folders: every file under
