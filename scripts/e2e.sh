@@ -122,6 +122,14 @@ sleep 5
 push_login=$!
 pids+=($push_login)
 sleep 2
+# Pushes FILE every 15 s while PID runs: one may land while the app is still in
+# the foreground, before the UI test goes home to wait for its banner.
+push_while() {
+  while kill -0 "$1" 2>/dev/null; do
+    xcrun simctl push "$udid" app.frict.ios "$2"
+    sleep 15
+  done
+}
 "$work/ios-e2e" push-payload "$push_user" app.frict.ios "$out/push-known.apns"
 cat "$out/push-known.apns"
 xcrun simctl push "$udid" app.frict.ios "$out/push-known.apns"
@@ -130,8 +138,14 @@ echo "push login: $(cat "$out/push-auth.log")"
 [[ $(cat "$out/push-auth.log") == allow ]] ||
   { echo "e2e: push login got $(cat "$out/push-auth.log"), want allow" >&2; exit 1; }
 "$work/ios-e2e" push-payload DUE2EUNKNOWNUSERAAAAAAAAAAAA app.frict.ios "$out/push-unknown.apns"
-xcrun simctl push "$udid" app.frict.ios "$out/push-unknown.apns"
+push_while "$ui" "$out/push-unknown.apns"
 wait "$ui"
+# The UI test's second tap was this push, which the app ignored.
+xcrun simctl spawn "$udid" log show --last 15m --style compact \
+  --predicate 'subsystem == "app.frict.ios" AND category == "push"' >"$out/app-push.log"
+cat "$out/app-push.log"
+grep -q 'push for no single account: ignored' "$out/app-push.log" ||
+  { echo "e2e: the app never ignored the unknown user's push" >&2; exit 1; }
 
 expect_log() {
   grep -E "$1" "$log" | grep -F "user_id=${2:-$user_id}" ||

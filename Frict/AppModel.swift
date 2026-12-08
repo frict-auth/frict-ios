@@ -118,7 +118,7 @@ final class AppModel {
 
   private func sendFID(_ fid: String, to account: Account) async {
     switch await approvals(account).sendFID(fid) {
-    case .sent: pushLog.info("FID sent")
+    case .sent: pushLog.notice("FID sent")
     case .updateRequired: update(account) { $0.updateRequired = true }
     case .failed(let reason): pushLog.error("FID not sent: \(reason, privacy: .public)")
     }
@@ -154,7 +154,7 @@ final class AppModel {
       message = removedMessage
       await retry(removal)
     case .nothing:
-      pushLog.info("push for no single account: ignored")
+      pushLog.notice("push for no single account: ignored")
     }
   }
 
