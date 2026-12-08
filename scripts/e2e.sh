@@ -81,9 +81,10 @@ run_tests() {
   TEST_RUNNER_FRICT_E2E_LINK=$link TEST_RUNNER_FRICT_E2E_SEEDED_LINK=$seeded_link \
     TEST_RUNNER_FRICT_E2E_PENDING_LINK=$pending_link TEST_RUNNER_FRICT_E2E_PUSH_LINK=$push_link \
     xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
-    "${@/#/-only-testing:}" -resultBundlePath "$out/$name.xcresult" >"$out/$name.log" 2>&1
+    "${@/#/-only-testing:}" -resultBundlePath "$out/$name.xcresult" >"$out/$name.log" 2>&1 ||
+    { grep -E "error:|Terminating app|Test Case .*failed" "$out/$name.log"; exit 1; }
   grep -q "Executed $count tests\?, with 0 failures" "$out/$name.log" ||
-    { tail -100 "$out/$name.log"; echo "e2e: $name: expected $count tests run, none skipped" >&2; exit 1; }
+    { echo "e2e: $name: expected $count tests run, none skipped" >&2; exit 1; }
   grep -E "Executed|Test Case .*(passed|failed|skipped)" "$out/$name.log"
 }
 run_tests e2e 4 FrictTests/EnrollE2ETests FrictTests/ApproveE2ETests/testApproveDenyNotMe \

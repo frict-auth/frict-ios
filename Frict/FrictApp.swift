@@ -53,19 +53,30 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     pushLog.error("APNs registration failed: \(String(describing: error), privacy: .public)")
   }
 
-  /// A push while the app is open is shown as usual.
+  /// A push while the app is open is shown as usual. UIKit wants both handlers called on the
+  /// main thread.
   nonisolated func userNotificationCenter(
-    _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-  ) async -> UNNotificationPresentationOptions {
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler:
+      @escaping @Sendable (
+        UNNotificationPresentationOptions
+      ) -> Void
+  ) {
     let userID = pushUserID(notification.request.content.userInfo)
-    await model.pushArrived(userID: userID)
-    return [.banner, .list, .sound]
+    Task { @MainActor in
+      completionHandler([.banner, .list, .sound])
+      await model.pushArrived(userID: userID)
+    }
   }
 
   nonisolated func userNotificationCenter(
-    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-  ) async {
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+  ) {
     let userID = pushUserID(response.notification.request.content.userInfo)
-    await model.openPush(userID: userID)
+    Task { @MainActor in
+      await model.openPush(userID: userID)
+      completionHandler()
+    }
   }
 }
