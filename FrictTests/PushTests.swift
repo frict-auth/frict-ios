@@ -260,6 +260,14 @@ final class PendingRemovalTests: XCTestCase {
     XCTAssertFalse(ring.holds(alice.keys.approval))
   }
 
+  func testRemoveAnywayTwiceKeepsOnePendingRemoval() async {
+    let model = await removedAnyway()
+
+    model.removeAnyway(alice)
+
+    XCTAssertEqual(pending.removals, [aliceRemoval])
+  }
+
   func testFailedRetryKeepsTheDeviceKey() async {
     for response in [
       DeviceResponse.networkError("offline"), json(#"{"error":"internal"}"#, status: 500),
