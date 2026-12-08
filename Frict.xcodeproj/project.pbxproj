@@ -6,8 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		F10000000000000000000072 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = F10000000000000000000071 /* FirebaseMessaging */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		F1000000000000000000000A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F10000000000000000000020;
+			remoteInfo = Frict;
+		};
+		F1000000000000000000000C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = F10000000000000000000001 /* Project object */;
 			proxyType = 1;
@@ -19,6 +30,7 @@
 /* Begin PBXFileReference section */
 		F10000000000000000000010 /* Frict.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Frict.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000011 /* FrictTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FrictTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000000000000000000012 /* FrictUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FrictUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -32,6 +44,11 @@
 			path = FrictTests;
 			sourceTree = "<group>";
 		};
+		F10000000000000000000006 /* FrictUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FrictUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -39,10 +56,18 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F10000000000000000000072 /* FirebaseMessaging in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F10000000000000000000032 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F10000000000000000000082 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -57,6 +82,7 @@
 			children = (
 				F10000000000000000000004 /* Frict */,
 				F10000000000000000000005 /* FrictTests */,
+				F10000000000000000000006 /* FrictUITests */,
 				F10000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -66,6 +92,7 @@
 			children = (
 				F10000000000000000000010 /* Frict.app */,
 				F10000000000000000000011 /* FrictTests.xctest */,
+				F10000000000000000000012 /* FrictUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -90,6 +117,7 @@
 			);
 			name = Frict;
 			packageProductDependencies = (
+				F10000000000000000000071 /* FirebaseMessaging */,
 			);
 			productName = Frict;
 			productReference = F10000000000000000000010 /* Frict.app */;
@@ -118,6 +146,29 @@
 			productReference = F10000000000000000000011 /* FrictTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		F10000000000000000000080 /* FrictUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000000000000000000090 /* Build configuration list for PBXNativeTarget "FrictUITests" */;
+			buildPhases = (
+				F10000000000000000000081 /* Sources */,
+				F10000000000000000000082 /* Frameworks */,
+				F10000000000000000000083 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F1000000000000000000000D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F10000000000000000000006 /* FrictUITests */,
+			);
+			name = FrictUITests;
+			packageProductDependencies = (
+			);
+			productName = FrictUITests;
+			productReference = F10000000000000000000012 /* FrictUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -135,6 +186,10 @@
 						CreatedOnToolsVersion = 26.6;
 						TestTargetID = F10000000000000000000020;
 					};
+					F10000000000000000000080 = {
+						CreatedOnToolsVersion = 26.6;
+						TestTargetID = F10000000000000000000020;
+					};
 				};
 			};
 			buildConfigurationList = F10000000000000000000040 /* Build configuration list for PBXProject "Frict" */;
@@ -146,6 +201,9 @@
 			);
 			mainGroup = F10000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F10000000000000000000070 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = F10000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -153,6 +211,7 @@
 			targets = (
 				F10000000000000000000020 /* Frict */,
 				F10000000000000000000030 /* FrictTests */,
+				F10000000000000000000080 /* FrictUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -166,6 +225,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F10000000000000000000033 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F10000000000000000000083 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -189,6 +255,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F10000000000000000000081 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -196,6 +269,11 @@
 			isa = PBXTargetDependency;
 			target = F10000000000000000000020 /* Frict */;
 			targetProxy = F1000000000000000000000A /* PBXContainerItemProxy */;
+		};
+		F1000000000000000000000D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F10000000000000000000020 /* Frict */;
+			targetProxy = F1000000000000000000000C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -253,6 +331,7 @@
 		F10000000000000000000051 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Frict.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
@@ -274,6 +353,7 @@
 		F10000000000000000000052 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Frict.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
@@ -316,6 +396,28 @@
 			};
 			name = Release;
 		};
+		F10000000000000000000091 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.frict.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Frict;
+			};
+			name = Debug;
+		};
+		F10000000000000000000092 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.frict.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Frict;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -346,7 +448,35 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		F10000000000000000000090 /* Build configuration list for PBXNativeTarget "FrictUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F10000000000000000000091 /* Debug */,
+				F10000000000000000000092 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		F10000000000000000000070 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = exactVersion;
+				version = 13.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F10000000000000000000071 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F10000000000000000000070 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = F10000000000000000000001 /* Project object */;
 }

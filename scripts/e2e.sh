@@ -2,9 +2,11 @@
 # Runs the app's e2e tests in an iOS simulator against a real frict-server,
 # built from a frict-server checkout, behind TLS the simulator trusts: an
 # enrollment the server refuses (it trusts only Apple's App Attest root), and
-# one seeded through the server's own enroll handler under the test root,
-# which then approves, denies and reports, then removes once Authentik has
-# all three results. Needs go and Xcode.
+# three seeded through the server's own enroll handler under the test root:
+# one approves, denies and reports, then removes once Authentik has all three
+# results; one is removed while its server is unreachable, then retried; one
+# gets pushes, as frict-server's FCM sender builds them, through
+# `simctl push`, which the UI test taps. Needs go and Xcode.
 #
 # Usage: scripts/e2e.sh FRICT_SERVER_DIR SIMULATOR_UDID OUT_DIR
 set -euo pipefail
@@ -52,7 +54,11 @@ user_id=$(user_of "$link")
 seeded_link=$("$work/ios-e2e" enroll "${duo[@]}" ios-e2e-approve)
 echo "seeded activation link: $seeded_link"
 seeded=$(user_of "$seeded_link")
-echo "$seeded" >"$work/seed-user-id"
+pending_link=$("$work/ios-e2e" enroll "${duo[@]}" ios-e2e-pending)
+pending_user=$(user_of "$pending_link")
+push_link=$("$work/ios-e2e" enroll "${duo[@]}" ios-e2e-push)
+push_user=$(user_of "$push_link")
+printf '%s\n' "$seeded" "$pending_user" "$push_user" >"$work/seed-user-ids"
 
 # Authentik's side: once the seeded user enrolls, three logins in turn, each
 # held open until the app answers.
@@ -73,22 +79,73 @@ run_tests() {
   local name=$1 count=$2
   shift 2
   TEST_RUNNER_FRICT_E2E_LINK=$link TEST_RUNNER_FRICT_E2E_SEEDED_LINK=$seeded_link \
+    TEST_RUNNER_FRICT_E2E_PENDING_LINK=$pending_link TEST_RUNNER_FRICT_E2E_PUSH_LINK=$push_link \
     xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
-    "${@/#/-only-testing:FrictTests/}" -resultBundlePath "$out/$name.xcresult" |
-    tee "$out/$name.log"
+    "${@/#/-only-testing:}" -resultBundlePath "$out/$name.xcresult" >"$out/$name.log" 2>&1 ||
+    { grep -E "error:|Terminating app|Test Case .*failed" "$out/$name.log"; exit 1; }
   grep -q "Executed $count tests\?, with 0 failures" "$out/$name.log" ||
     { echo "e2e: $name: expected $count tests run, none skipped" >&2; exit 1; }
+  grep -E "Executed|Test Case .*(passed|failed|skipped)" "$out/$name.log"
 }
-run_tests e2e 2 EnrollE2ETests ApproveE2ETests/testApproveDenyNotMe
+run_tests e2e 4 FrictTests/EnrollE2ETests FrictTests/ApproveE2ETests/testApproveDenyNotMe \
+  FrictTests/PendingRemovalE2ETests FrictTests/PushE2ETests
 
 wait "$logins"
 echo "logins: $(tr '\n' ' ' <"$out/auth.log")"
 [[ $(cat "$out/auth.log") == $'allow\ndeny\nfraud' ]] ||
   { echo "e2e: Authentik got $(cat "$out/auth.log"), want allow, deny, fraud" >&2; exit 1; }
-run_tests e2e-remove 1 ApproveE2ETests/testRemove
+run_tests e2e-remove 1 FrictTests/ApproveE2ETests/testRemove
 after=$("$work/ios-e2e" auth "${duo[@]}" "$seeded")
 echo "login after removal: $after"
 [[ $after == http_400_40002 ]] || { echo "e2e: login after removal got $after" >&2; exit 1; }
+# Removed anyway while unreachable, then retried: gone from the server.
+after=$("$work/ios-e2e" auth "${duo[@]}" "$pending_user")
+echo "login after retried removal: $after"
+[[ $after == http_400_40002 ]] || { echo "e2e: login after retried removal got $after" >&2; exit 1; }
+
+# Pushes. The UI test opens the app, allows notifications and goes to the home
+# screen; the app sends its FID; this side then starts a login and pushes it,
+# then, once the UI test has approved it, pushes for a user on no account.
+fid=e2e-fid-$RANDOM$RANDOM
+TEST_RUNNER_FRICT_E2E_FID=$fid run_tests e2e-push 1 FrictUITests/PushUITests &
+ui=$!
+pids+=($ui)
+for _ in $(seq 600); do
+  [[ $("$work/ios-e2e" fid "$work/frict.db" "$push_user") == "$fid" ]] && break
+  sleep 0.5
+done
+[[ $("$work/ios-e2e" fid "$work/frict.db" "$push_user") == "$fid" ]] ||
+  { echo "e2e: frict-server never got the app's FID" >&2; exit 1; }
+echo "frict-server holds the app's FID for $push_user"
+sleep 5
+"$work/ios-e2e" auth "${duo[@]}" "$push_user" >"$out/push-auth.log" 2>&1 &
+push_login=$!
+pids+=($push_login)
+sleep 2
+# Pushes FILE every 15 s while PID runs: one may land while the app is still in
+# the foreground, before the UI test goes home to wait for its banner.
+push_while() {
+  while kill -0 "$1" 2>/dev/null; do
+    xcrun simctl push "$udid" app.frict.ios "$2"
+    sleep 15
+  done
+}
+"$work/ios-e2e" push-payload "$push_user" app.frict.ios "$out/push-known.apns"
+cat "$out/push-known.apns"
+xcrun simctl push "$udid" app.frict.ios "$out/push-known.apns"
+wait "$push_login"
+echo "push login: $(cat "$out/push-auth.log")"
+[[ $(cat "$out/push-auth.log") == allow ]] ||
+  { echo "e2e: push login got $(cat "$out/push-auth.log"), want allow" >&2; exit 1; }
+"$work/ios-e2e" push-payload DUE2EUNKNOWNUSERAAAAAAAAAAAA app.frict.ios "$out/push-unknown.apns"
+push_while "$ui" "$out/push-unknown.apns"
+wait "$ui"
+# The UI test's second tap was this push, which the app ignored.
+xcrun simctl spawn "$udid" log show --last 15m --style compact \
+  --predicate 'subsystem == "app.frict.ios" AND category == "push"' >"$out/app-push.log"
+cat "$out/app-push.log"
+grep -q 'push for no single account: ignored' "$out/app-push.log" ||
+  { echo "e2e: the app never ignored the unknown user's push" >&2; exit 1; }
 
 expect_log() {
   grep -E "$1" "$log" | grep -F "user_id=${2:-$user_id}" ||
@@ -107,3 +164,5 @@ for answer in 'approved reason=""' 'denied reason=cancel' 'denied reason=not_me'
   expect_log "msg=\"challenge answered\" .* status=$answer" "$seeded"
 done
 expect_log 'msg="device removed"' "$seeded"
+expect_log 'msg="device removed"' "$pending_user"
+expect_log 'msg="FID updated"' "$push_user"

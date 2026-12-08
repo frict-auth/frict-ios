@@ -182,10 +182,12 @@ func storedSigner(_ tag: String) throws -> Signer {
 }
 
 func deleteKeys(_ tags: KeyTags) {
-  for tag in [tags.device, tags.approval] {
-    SecItemDelete(
-      [kSecClass: kSecClassKey, kSecAttrApplicationTag: Data(tag.utf8)] as CFDictionary)
-  }
+  deleteKey(tags.device)
+  deleteKey(tags.approval)
+}
+
+func deleteKey(_ tag: String) {
+  SecItemDelete([kSecClass: kSecClassKey, kSecAttrApplicationTag: Data(tag.utf8)] as CFDictionary)
 }
 
 /// The DER SubjectPublicKeyInfo header of every P-256 public key (RFC 5480).

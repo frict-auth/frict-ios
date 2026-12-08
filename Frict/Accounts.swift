@@ -28,34 +28,45 @@ enum AccountStoreError: Error, Equatable {
   case keychain(OSStatus)
 }
 
-/// Accounts as one JSON keychain item that never leaves this device: not synced to iCloud
-/// and not restored to another phone.
+/// Accounts as one JSON keychain item that never leaves this device.
 struct KeychainAccountStore: AccountStore {
   var service = "app.frict.ios.accounts"
+
+  func load() throws -> [Account] { try KeychainJSON(service: service, item: "accounts").load() }
+  func save(_ accounts: [Account]) throws {
+    try KeychainJSON(service: service, item: "accounts").save(accounts)
+  }
+}
+
+/// One JSON keychain item, not synced to iCloud and not restored to another phone.
+struct KeychainJSON {
+  let service: String
+  let item: String
 
   private var query: [CFString: Any] {
     [
       kSecClass: kSecClassGenericPassword,
       kSecAttrService: service,
-      kSecAttrAccount: "accounts",
+      kSecAttrAccount: item,
       kSecAttrSynchronizable: false,
     ]
   }
 
-  func load() throws -> [Account] {
-    var item: CFTypeRef?
+  /// The saved values; none if nothing was saved.
+  func load<T: Decodable>() throws -> [T] {
+    var found: CFTypeRef?
     let status = SecItemCopyMatching(
-      query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &item)
+      query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
     switch status {
     case errSecItemNotFound: return []
     case errSecSuccess:
-      return try JSONDecoder().decode([Account].self, from: item as? Data ?? Data())
+      return try JSONDecoder().decode([T].self, from: found as? Data ?? Data())
     default: throw AccountStoreError.keychain(status)
     }
   }
 
-  func save(_ accounts: [Account]) throws {
-    let data = try JSONEncoder().encode(accounts)
+  func save<T: Encodable>(_ values: [T]) throws {
+    let data = try JSONEncoder().encode(values)
     var status = SecItemUpdate(query as CFDictionary, [kSecValueData: data] as CFDictionary)
     if status == errSecItemNotFound {
       status = SecItemAdd(

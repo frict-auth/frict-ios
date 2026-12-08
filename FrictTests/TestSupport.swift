@@ -166,3 +166,42 @@ final class FakeAttester: AppAttester {
     return Data("assertion".utf8)
   }
 }
+
+final class MemoryPendingRemovalStore: PendingRemovalStore {
+  var removals: [PendingRemoval]
+  var failSaves = false
+
+  init(_ removals: [PendingRemoval] = []) { self.removals = removals }
+
+  func load() throws -> [PendingRemoval] { removals }
+  func save(_ removals: [PendingRemoval]) throws {
+    if failSaves { throw AccountStoreError.keychain(-1) }
+    self.removals = removals
+  }
+}
+
+/// Records registrations; `report` plays FCM reporting an FID.
+@MainActor
+final class FakeRegistrar: PushRegistrar {
+  var registrations = 0
+  var unregistrations = 0
+  var onFID: (@MainActor (String) -> Void)?
+
+  func register(onFID: @escaping @MainActor (String) -> Void) {
+    registrations += 1
+    self.onFID = onFID
+  }
+
+  func apnsToken(_ token: Data) {}
+  func unregister() { unregistrations += 1 }
+}
+
+/// Waits up to 5 s for `condition`.
+@MainActor
+func eventually(_ condition: () -> Bool) async -> Bool {
+  for _ in 0..<500 {
+    if condition() { return true }
+    try? await Task.sleep(for: .milliseconds(10))
+  }
+  return condition()
+}

@@ -3,7 +3,9 @@
 // packages.
 //
 //	ios-e2e tls DIR LISTEN BACKEND DB VECTORS   writes DIR/ca.pem, serves TLS for localhost on LISTEN, proxies to BACKEND, saves each user's last enroll request as DIR/enroll-request-<user_id>.json;
-//	                                           enrolls the user named in DIR/seed-user-id with frict-server's own handler on DB, trusting the test root in VECTORS
+//	                                           enrolls each user listed in DIR/seed-user-ids with frict-server's own handler on DB, trusting the test root in VECTORS
+//	ios-e2e fid DB USER_ID                      prints the FID frict-server holds for USER_ID
+//	ios-e2e push-payload USER_ID BUNDLE OUT     writes OUT for `simctl push`: the APNs payload of the FCM message frict-server's sender makes for a challenge for USER_ID
 //	ios-e2e verify-app-attest VECTORS REQUEST   verifies REQUEST's app_attest under the test root in VECTORS (FrictTests/app-attest-vectors.json)
 //	ios-e2e enroll SERVER HOST IKEY SKEY_FILE USERNAME   prints the activation link from /auth/v2/enroll
 //	ios-e2e status SERVER HOST IKEY SKEY_FILE LINK      prints enroll_status for the link's user
@@ -12,6 +14,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -29,10 +32,12 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,13 +45,14 @@ import (
 	"github.com/frict-auth/frict-server/internal/devicesig"
 	"github.com/frict-auth/frict-server/internal/duosig"
 	"github.com/frict-auth/frict-server/internal/fakephone"
+	"github.com/frict-auth/frict-server/internal/push"
 	"github.com/frict-auth/frict-server/internal/server"
 	"github.com/frict-auth/frict-server/internal/store"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		log.Fatal("usage: ios-e2e tls|enroll|status|auth|verify-app-attest ...")
+		log.Fatal("usage: ios-e2e tls|enroll|status|auth|verify-app-attest|fid|push-payload ...")
 	}
 	switch args := os.Args[2:]; os.Args[1] {
 	case "tls":
@@ -93,6 +99,16 @@ func main() {
 	case "verify-app-attest":
 		need(args, 2)
 		verifyAppAttest(args[0], args[1])
+	case "fid":
+		need(args, 2)
+		st, err := store.Open(args[0])
+		check(err)
+		d, err := st.DeviceOf(context.Background(), args[1])
+		check(err)
+		fmt.Println(d.FID)
+	case "push-payload":
+		need(args, 3)
+		pushPayload(args[0], args[1], args[2])
 	default:
 		log.Fatalf("unknown command %q", os.Args[1])
 	}
@@ -145,10 +161,51 @@ func seedHandler(db, vectorsFile string) http.Handler {
 	return server.New(duosig.Verifier{Now: time.Now}, st, time.Minute, server.Safeguards{}, nil, nil, nil, appAtt, store.MinAppVersions{}, logger).Handler()
 }
 
-// seeded reports whether DIR/seed-user-id names userID.
+// seeded reports whether DIR/seed-user-ids lists userID.
 func seeded(dir, userID string) bool {
-	want, err := os.ReadFile(filepath.Join(dir, "seed-user-id"))
-	return err == nil && userID != "" && strings.TrimSpace(string(want)) == userID
+	want, err := os.ReadFile(filepath.Join(dir, "seed-user-ids"))
+	return err == nil && userID != "" && slices.Contains(strings.Fields(string(want)), userID)
+}
+
+type fixedToken struct{}
+
+func (fixedToken) Token(context.Context) (string, error) { return "e2e", nil }
+
+// pushPayload sends an iOS push for a new challenge for userID through
+// frict-server's FCM sender to a local stand-in for FCM, then writes the
+// message's apns payload, which APNs delivers as is, addressed to bundle for
+// `simctl push`.
+func pushPayload(userID, bundle, out string) {
+	var sent struct {
+		Message struct {
+			Data map[string]string `json:"data"`
+			APNs struct {
+				Payload map[string]any `json:"payload"`
+			} `json:"apns"`
+		} `json:"message"`
+	}
+	fcm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		check(json.NewDecoder(r.Body).Decode(&sent))
+		fmt.Fprint(w, `{"name":"projects/e2e/messages/1"}`)
+	}))
+	defer fcm.Close()
+	id := make([]byte, 16)
+	_, err := rand.Read(id)
+	check(err)
+	_, err = push.NewFCM(fcm.URL, "e2e", fixedToken{}, fcm.Client()).Send(context.Background(), push.Message{
+		FID:  "e2e-fid",
+		Data: map[string]string{"challenge_id": base64.RawURLEncoding.EncodeToString(id), "user_id": userID},
+		IOS:  true,
+	})
+	check(err)
+	payload := sent.Message.APNs.Payload
+	if payload["aps"] == nil {
+		log.Fatal("frict-server's FCM message has no apns.payload.aps")
+	}
+	payload["Simulator Target Bundle"] = bundle
+	raw, err := json.MarshalIndent(payload, "", "  ")
+	check(err)
+	check(os.WriteFile(out, raw, 0o644))
 }
 
 // serveTLS terminates TLS for localhost with a fresh CA, as a reverse proxy

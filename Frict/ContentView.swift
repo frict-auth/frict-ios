@@ -148,7 +148,8 @@ struct AccountsView: View {
     } message: { notTold in
       Text(
         "Could not remove this phone on the server: \(notTold.reason). Remove anyway deletes "
-          + "the account and its keys from this phone only; the server keeps its enrollment.")
+          + "the account from this phone now and tells its server each time Frict opens, "
+          + "until the server confirms.")
     }
     .alert(
       "This account can't approve sign-ins", isPresented: present(\.explainingKeyLoss),

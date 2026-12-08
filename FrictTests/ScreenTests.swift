@@ -25,7 +25,8 @@ final class ScreenTests: XCTestCase {
   func model(_ accounts: [Account]) -> AppModel {
     let ring = KeyRing(accounts)
     return AppModel(
-      store: MemoryAccountStore(accounts), api: FakeDeviceAPI(), keys: FakeKeyMaker(),
+      store: MemoryAccountStore(accounts), pending: MemoryPendingRemovalStore(),
+      registrar: FakeRegistrar(), api: FakeDeviceAPI(), keys: FakeKeyMaker(),
       attester: FakeAttester(), unlocker: FakeUnlocker(ring), deviceSigner: ring.deviceSigner,
       holds: ring.holds)
   }

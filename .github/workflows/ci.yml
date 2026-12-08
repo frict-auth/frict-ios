@@ -15,7 +15,7 @@ permissions:
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
   # The frict-server commit the e2e job builds; FrictTests/*-vectors.json come from it too.
-  FRICT_SERVER_COMMIT: 0a86bdee1a834647c76eb29c8d5541c1965180dd
+  FRICT_SERVER_COMMIT: b28695d73470056dbcd7832f3e9df711c0232de0
 
 jobs:
   build:
@@ -27,9 +27,20 @@ jobs:
         with:
           persist-credentials: false
       - run: xcodebuild -version
+      - name: packages only as Package.resolved pins them
+        run: |
+          xcodebuild -resolvePackageDependencies -project Frict.xcodeproj -scheme Frict \
+            -onlyUsePackageVersionsFromResolvedFile
+          git diff --exit-code
       - run: >-
           xcodebuild build -project Frict.xcodeproj -scheme Frict -configuration Release
-          -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+          -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -derivedDataPath build/dd
+          -disableAutomaticPackageResolution
+      - name: Firebase Messaging linked, Analytics not
+        run: |
+          bin=build/dd/Build/Products/Release-iphoneos/Frict.app/Frict
+          nm -U "$bin" | grep -q FIRMessaging
+          if nm "$bin" | grep -E 'APMAnalytics|GoogleAppMeasurement'; then exit 1; fi
 
   unit:
     runs-on: macos-26
@@ -68,13 +79,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist
-      - run: xcrun swift-format lint --strict --recursive Frict FrictTests
+      - run: plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist Config/Frict.entitlements
+      - run: xcrun swift-format lint --strict --recursive Frict FrictTests FrictUITests
 
   e2e:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

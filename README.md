@@ -4,8 +4,9 @@ The iOS app for [Frict](https://github.com/frict-auth/frict-server), a
 Duo-compatible push MFA server for Authentik. The Android app is
 [frict-android](https://github.com/frict-auth/frict-android).
 
-Native Swift and SwiftUI, iOS 17 and later, bundle id `app.frict.ios`. No
-third-party dependencies.
+Native Swift and SwiftUI, iOS 17 and later, bundle id `app.frict.ios`. One
+third-party dependency: Firebase Messaging, for push (FCM forwards
+frict-server's pushes to APNs); see [docs/app.md](docs/app.md#push).
 
 ## Building and testing
 
@@ -21,17 +22,20 @@ xcrun swift-format lint --strict --recursive Frict FrictTests
 CI (`.github/workflows/ci.yml`) runs the same on GitHub's macOS runners, plus
 an unsigned Release device build, CodeQL, and an e2e against a real
 frict-server (`scripts/e2e.sh`; needs Go): an enrollment the server refuses
-because App Attest is emulated, and one enrolled through the server's own
-enroll handler trusting the test root, which approves, denies, reports and
-removes. How the app behaves:
+because App Attest is emulated, and three enrolled through the server's own
+enroll handler trusting the test root: one approves, denies, reports and
+removes; one is removed while the server is unreachable and retried; one
+gets pushes, built by the server's FCM sender and delivered with
+`simctl push`, which a UI test taps. How the app behaves:
 [docs/app.md](docs/app.md).
 
 ## The project file
 
 `Frict.xcodeproj` uses Xcode's synchronized folders: every file under
-`Frict/` belongs to the app and every file under `FrictTests/` to the unit
-tests. Adding, renaming or deleting a file needs no change to
-`project.pbxproj`; only build settings and targets do.
+`Frict/` belongs to the app, every file under `FrictTests/` to the unit tests
+and every file under `FrictUITests/` to the UI tests. Adding, renaming or
+deleting a file needs no change to `project.pbxproj`; only build settings,
+targets and packages do.
 
 ## Test vectors
 
