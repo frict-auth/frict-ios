@@ -27,19 +27,20 @@ jobs:
         with:
           persist-credentials: false
       - run: xcodebuild -version
-      - name: resolve packages (TEMPORARY, prints Package.resolved)
+      - name: packages only as Package.resolved pins them
         run: |
-          xcodebuild -resolvePackageDependencies -project Frict.xcodeproj -scheme Frict
-          cat Frict.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          xcodebuild -resolvePackageDependencies -project Frict.xcodeproj -scheme Frict \
+            -onlyUsePackageVersionsFromResolvedFile
+          git diff --exit-code
       - run: >-
           xcodebuild build -project Frict.xcodeproj -scheme Frict -configuration Release
           -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -derivedDataPath build/dd
-      # Firebase Messaging only: no Analytics (GoogleAppMeasurement) is linked.
-      - name: linked Firebase products
+          -disableAutomaticPackageResolution
+      - name: Firebase Messaging linked, Analytics not
         run: |
           bin=build/dd/Build/Products/Release-iphoneos/Frict.app/Frict
-          nm -U "$bin" | grep -c FIRMessaging
-          ! nm "$bin" | grep -E 'APMAnalytics|GoogleAppMeasurement'
+          nm -U "$bin" | grep -q FIRMessaging
+          if nm "$bin" | grep -E 'APMAnalytics|GoogleAppMeasurement'; then exit 1; fi
 
   unit:
     runs-on: macos-26
