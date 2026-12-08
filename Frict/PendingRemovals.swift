@@ -36,7 +36,7 @@ func removeHere(
   let before: [PendingRemoval]
   do {
     before = try pending.load()
-    try pending.save(before + [removal])
+    try pending.save(before.contains(removal) ? before : before + [removal])
   } catch {
     return false
   }
