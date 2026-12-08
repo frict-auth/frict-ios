@@ -7,7 +7,8 @@
    `BREAKING CHANGE:` footer a major one. It tags `vX.Y.Z` and creates the
    GitHub release. Otherwise nothing more runs.
 2. `testflight` (environment `release`, macOS): fails naming every empty
-   secret or variable, then imports the Apple Distribution identity into a
+   secret or variable or a non-numeric `ASC_APP_ID`, then imports the Apple
+   Distribution identity into a
    keychain of its own, installs the App Store profile, writes
    `Frict/GoogleService-Info.plist` from its secret, archives with manual
    signing (`MARKETING_VERSION` `X.Y.Z`, `CURRENT_PROJECT_VERSION`
@@ -17,9 +18,11 @@
    of team `25DWZ2G6YS`, has `aps-environment` and
    `com.apple.developer.devicecheck.appattest-environment` `production`, the
    computed version and build, and a `GoogleService-Info.plist` for
-   `app.frict.ios`. Then `xcrun altool` uploads it to TestFlight with the App
-   Store Connect API key. A last step deletes the keychain, profile and key
-   whatever happened.
+   `app.frict.ios`. Then `scripts/release/upload.sh` uploads it to TestFlight
+   with `xcrun altool` and the App Store Connect API key, and fails on any
+   `ERROR:` line altool writes to stderr or any error in its JSON, since
+   Xcode 26's altool can exit 0 after a failed upload. A last step deletes
+   the keychain, profile and key whatever happened.
 
 Only the release job sees the prod Firebase config: `.gitignore` keeps it out
 of the repo and CI's `lint` job fails if it is committed, so Debug, e2e and
@@ -172,7 +175,24 @@ gh variable list --env release -R $R
 `gh secret set IOS_DIST_P12_PASSWORD` prompts, so the password stays out of
 shell history. The policy listing must print only `main`.
 
-### 8. First release
+### 8. App Apple ID
+
+App Store Connect → Apps → Frict → App Information → General Information →
+**Apple ID**: the number App Store Connect gave the app record (the `id…` in
+its App Store URL). `altool --upload-package` needs it as `--apple-id`.
+
+```
+(
+set -e
+export GH_PAGER=cat
+: "${ASC_APP_ID:?set ASC_APP_ID to the app's Apple ID}"
+[[ "$ASC_APP_ID" =~ ^[0-9]+$ ]] || { echo "ASC_APP_ID must be digits only"; exit 1; }
+gh variable set ASC_APP_ID --env release -R frict-auth/frict-ios --body "$ASC_APP_ID"
+gh variable list --env release -R frict-auth/frict-ios
+)
+```
+
+### 9. First release
 
 The first `feat:` or `fix:` merged after `release.yml` releases 0.1.0 and
 uploads build 1000. Internal testers get it once App Store Connect has

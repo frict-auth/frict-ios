@@ -100,6 +100,11 @@ profile "$work/dev.mobileprovision" "$team" true 00008110-000000000000001E
 refused "missing secret" "missing from the release environment: IOS_PROFILE_BASE64 ASC_KEY_ID" \
   env IOS_DIST_P12_BASE64=x IOS_PROFILE_BASE64= ASC_KEY_ID= \
   "$here/check-inputs.sh" IOS_DIST_P12_BASE64 IOS_PROFILE_BASE64 ASC_KEY_ID
+refused "missing ASC_APP_ID" "missing from the release environment: ASC_APP_ID" \
+  env ASC_APP_ID= "$here/check-inputs.sh" ASC_APP_ID
+refused "ASC_APP_ID not numeric" "ASC_APP_ID 'app.frict.ios' is not numeric" \
+  env ASC_APP_ID=app.frict.ios "$here/check-app-id.sh"
+passed "ASC_APP_ID numeric" env ASC_APP_ID=6739012345 "$here/check-app-id.sh"
 refused "version not X.Y.Z" "is not X.Y.Z" "$here/build-number.sh" 1.1000.0
 
 PROFILE_UUID=$(IOS_DIST_P12_BASE64=$(base64 -i "$work/dist.p12") IOS_DIST_P12_PASSWORD=test \
@@ -163,6 +168,36 @@ refused "development profile" "lists devices: not an App Store profile" verify "
 
 ipa "$work/t.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobileprovision" 1 "$bundle"
 refused "wrong build number" "CFBundleVersion is '1', not '$build'" verify "$work/t.ipa"
+
+# A stand-in xcrun: altool succeeds only given the arguments the altool man page's --upload-package
+# synopsis requires for API-key auth, and the key file where --api-key looks. Otherwise it fails as
+# Xcode 26's altool can: an ERROR line on stderr and exit status 0.
+mkdir -p "$work/bin"
+cat > "$work/bin/xcrun" <<'FAKE'
+#!/usr/bin/env bash
+[[ "$1" == altool && "$2" == --upload-package && -f "$3" ]] || { echo "ERROR: bad call: $*" >&2; exit 0; }
+shift 3
+declare -a want=(--platform ios --apple-id 6739012345 --bundle-id app.frict.ios --bundle-version 1002003
+  --bundle-short-version-string 1.2.3 --api-key KEYID12345 --api-issuer 69a6de7e-0000-47e3-e053-5b8c7c11a4d1
+  --output-format json)
+args=" $* "
+for ((i = 0; i < ${#want[@]}; i += 2)); do
+  [[ "$args" == *" ${want[i]} ${want[i + 1]} "* ]] ||
+    { echo "2026-12-08 ERROR: [altool] Expected ${want[i]} ${want[i + 1]}, got: $*" >&2; exit 0; }
+done
+[[ -s "$API_PRIVATE_KEYS_DIR/AuthKey_KEYID12345.p8" ]] ||
+  { echo "ERROR: Could not locate the private key file (-18000)" >&2; exit 0; }
+echo "Running altool at path '/fake/altool'..." >&2
+echo '{"tool-version":"fake","success-message":"No errors uploading","os-version":"26"}'
+FAKE
+chmod +x "$work/bin/xcrun"
+upload() {
+  PATH="$work/bin:$PATH" ASC_KEY_P8_BASE64=$(printf 'fake key' | base64) ASC_KEY_ID=KEYID12345 \
+    ASC_ISSUER_ID=69a6de7e-0000-47e3-e053-5b8c7c11a4d1 BUNDLE_ID=$bundle VERSION=$version BUILD=$build \
+    "$@" "$here/upload.sh" "$work/good.ipa" "$work/upload"
+}
+passed "upload.sh passes every altool argument" upload env ASC_APP_ID=6739012345
+refused "altool error on stderr, exit 0" "Expected --apple-id 6739012345" upload env ASC_APP_ID=1
 
 PROFILE_UUID="$PROFILE_UUID" "$here/remove-signing.sh"
 if security list-keychains -d user | grep -qF "$KEYCHAIN" || [[ -e "$KEYCHAIN" ]]; then

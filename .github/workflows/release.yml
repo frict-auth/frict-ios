@@ -64,10 +64,12 @@ jobs:
           GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
           ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
-        run: >-
-          scripts/release/check-inputs.sh IOS_DIST_P12_BASE64 IOS_DIST_P12_PASSWORD
-          IOS_PROFILE_BASE64 ASC_KEY_P8_BASE64 GOOGLE_SERVICE_INFO_PLIST_BASE64
-          ASC_KEY_ID ASC_ISSUER_ID
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: |
+          scripts/release/check-inputs.sh IOS_DIST_P12_BASE64 IOS_DIST_P12_PASSWORD \
+            IOS_PROFILE_BASE64 ASC_KEY_P8_BASE64 GOOGLE_SERVICE_INFO_PLIST_BASE64 \
+            ASC_KEY_ID ASC_ISSUER_ID ASC_APP_ID
+          scripts/release/check-app-id.sh
       - name: build number
         run: echo "BUILD=$(scripts/release/build-number.sh "$VERSION")" >> "$GITHUB_ENV"
       - name: signing keychain and profile
@@ -100,16 +102,8 @@ jobs:
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
           ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
-        run: |
-          (umask 077 && mkdir -p "$ASC_KEYS_DIR" &&
-            base64 --decode <<<"$ASC_KEY_P8_BASE64" > "$ASC_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8")
-          API_PRIVATE_KEYS_DIR="$ASC_KEYS_DIR" xcrun altool --upload-package build/export/Frict.ipa \
-            --platform ios --bundle-id "$BUNDLE_ID" \
-            --bundle-version "$BUILD" --bundle-short-version-string "$VERSION" \
-            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" \
-            --output-format json --wait > build/altool.json && status=0 || status=$?
-          python3 -I scripts/release/check-upload.py build/altool.json
-          exit "$status"
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: scripts/release/upload.sh build/export/Frict.ipa build/upload
       - name: remove signing keychain, profile and API key
         if: always()
         run: scripts/release/remove-signing.sh

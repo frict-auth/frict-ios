@@ -1,6 +1,7 @@
-"""Exits 1 unless altool's JSON output (the file given) reports no errors.
+"""Exits 1 unless altool's output reports no error.
 
-Xcode 26's altool can exit 0 after a failed upload, so its output is the evidence.
+Usage: check-upload.py STDOUT_FILE STDERR_FILE. stdout must be JSON with no non-empty *error*
+key, and stderr must have no "ERROR:" line: Xcode 26's altool can exit 0 after a failed upload.
 """
 
 import json
@@ -20,20 +21,28 @@ def errors(node, path=""):
             yield from errors(value, f"{path}[{i}]")
 
 
-def main(path):
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    print(text)
+def main(stdout_path, stderr_path):
+    with open(stdout_path, encoding="utf-8") as f:
+        stdout = f.read()
+    with open(stderr_path, encoding="utf-8") as f:
+        stderr = f.read()
+    print("altool stdout:", stdout, sep="\n")
+    print("altool stderr:", stderr, sep="\n")
+    failed = False
+    for line in stderr.splitlines():
+        if "ERROR:" in line:
+            print(f"::error::altool: {line.strip()}")
+            failed = True
     try:
-        output = json.loads(text)
+        output = json.loads(stdout)
     except json.JSONDecodeError as e:
-        print(f"::error::altool output is not JSON ({e}); treating the upload as failed")
+        print(f"::error::altool stdout is not JSON ({e}); treating the upload as failed")
         return 1
-    found = list(errors(output))
-    for where, value in found:
+    for where, value in errors(output):
         print(f"::error::altool reported {where}: {json.dumps(value)}")
-    return 1 if found else 0
+        failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv[1], sys.argv[2]))
