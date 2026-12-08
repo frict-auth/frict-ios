@@ -1,7 +1,7 @@
 {
-  "frict_server_commit": "0a86bdee1a834647c76eb29c8d5541c1965180dd",
-  "private_key_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgY0HjgsYS1bEiGHmRA8ADRU+SRjyqK7CBP+cqF4sCn8uhRANCAAQmIdgaGvVdiNbCBkw5TN9LO8D/kLmpjeBOtdV+bmxpN0Htxbp18Vi+nS/8g2PuYDxgwELOezTvez3O/Lz9swan",
-  "public_key_spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJiHYGhr1XYjWwgZMOUzfSzvA/5C5qY3gTrXVfm5saTdB7cW6dfFYvp0v/INj7mA8YMBCzns073s9zvy8/bMGpw==",
+  "frict_server_commit": "b28695d73470056dbcd7832f3e9df711c0232de0",
+  "private_key_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg4iz6CD2Tw/MAixNSxhqfisbbX1DVJBVLNkQ0NpyzKhqhRANCAARwNiKAKm5mnkCe5freTUXpZRRPSI1CEKEZHzsYSyxEpO/ux+3NN//AsqJZxgOAQZiulO9mscWkYB4vhtgqLxJ/",
+  "public_key_spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcDYigCpuZp5AnuX63k1F6WUUT0iNQhChGR87GEssRKTv7sftzTf/wLKiWcYDgEGYrpTvZrHFpGAeL4bYKi8Sfw==",
   "vectors": [
     {
       "name": "enroll, newlines in body",
@@ -10,7 +10,7 @@
       "path": "/device/v1/enroll",
       "body": "{\"a\":\n1}\n",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL2Vucm9sbAp7ImEiOgoxfQo=",
-      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEUCIQC77tRDtB6FXSnGbnBUObWI97ue1XLI60VrJJUwyWeB4wIgIKRazsosA4MrfbJzWpyeePNv6Y9t2U2FatQr4gSZWNY"
+      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEUCIQC-oryTGV4tkUQtg7YXPDXXaMM7GpE4zzRn6XgJjKUR6gIgIES-OMjdt7aytwKHF6xGI841dMHSrXCgnCwdmhlBYDU"
     },
     {
       "name": "pending, empty object",
@@ -19,7 +19,7 @@
       "path": "/device/v1/pending",
       "body": "{}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVMjM0NTY3MjM0NTY3MjM0NTY3MjM0NTY3QUIKMQovZGV2aWNlL3YxL3BlbmRpbmcKe30=",
-      "authorization": "Frict-P256 DU234567234567234567234567AB:1:MEUCIQDnWwwRsQtrkQ6w72SK_TuMFvX6h3S0RC4bQQHTEGqZpwIgW-kR6YstHlrqez6EDPFvb75KQroHbbfq3ZAVJVEgzIo"
+      "authorization": "Frict-P256 DU234567234567234567234567AB:1:MEUCIQCpouQp3c6_W4u2XseQzfM9X3TBtZsddPPOYyDEnvVsVgIgRAUqvRl9kOJSV5s8u-iVX6hd8s6wF3X11y2EJSiEt8s"
     },
     {
       "name": "answer, 12-digit time",
@@ -28,7 +28,7 @@
       "path": "/device/v1/answer",
       "body": "{\"challenge_id\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"decision\":\"deny\",\"reason\":\"not_me\"}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWloKOTk5OTk5OTk5OTk5Ci9kZXZpY2UvdjEvYW5zd2VyCnsiY2hhbGxlbmdlX2lkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQSIsImRlY2lzaW9uIjoiZGVueSIsInJlYXNvbiI6Im5vdF9tZSJ9",
-      "authorization": "Frict-P256 DUZZZZZZZZZZZZZZZZZZZZZZZZZZ:999999999999:MEQCICJ_D5XcGc3zE4wxHyYt0uTeQynoTXuuI9rXLU0mqpQpAiAyGibcbc8AXzkUV2VNjSa6nGAyVSgnR8sPBIZ700AW3g"
+      "authorization": "Frict-P256 DUZZZZZZZZZZZZZZZZZZZZZZZZZZ:999999999999:MEYCIQC-TUPeuYo3Ats-QXYYw1o2X07ektV0j5aCzIUorcsW5QIhAMkw-soLq2INjJbnNRMsfV-FOxDGtf0xZiO8ScP-hBp2"
     },
     {
       "name": "fid, multibyte UTF-8",
@@ -37,7 +37,7 @@
       "path": "/device/v1/fid",
       "body": "{\"fid\":\"fé€𝄞\"}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVUVJTVFVWV1hZWjIzNDU2N0FCQ0RFRkdISUoKMTc2MjM0NTk5OQovZGV2aWNlL3YxL2ZpZAp7ImZpZCI6ImbDqeKCrPCdhJ4ifQ==",
-      "authorization": "Frict-P256 DUQRSTUVWXYZ234567ABCDEFGHIJ:1762345999:MEYCIQClKdMKlCTeKi9XGNw5I0b7d-P2hy8HjVIV1CiDlQPViQIhALMxNAwrDz3yvgcfKL4Fw6uZvC2LBXea5zshMZ2eJ_I_"
+      "authorization": "Frict-P256 DUQRSTUVWXYZ234567ABCDEFGHIJ:1762345999:MEUCIFLrV3Ue5fe5qHfEHfDBPPQJgKGO2TnW-lSuAK0JCpSnAiEA3u3kG0TcMFo1u4kcftbCLZWHVALM-Rg91ygSg1jYkt0"
     },
     {
       "name": "challenge",
@@ -46,7 +46,7 @@
       "path": "/device/v1/challenge",
       "body": "{\"challenge_id\":\"AAAAAAAAAAAAAAAAAAAAAA\"}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL2NoYWxsZW5nZQp7ImNoYWxsZW5nZV9pZCI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUEifQ==",
-      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEUCIQCoO3NrYyFmJt56UX6GhVHRqiCEZHEfOu32Eccl2YlVGwIgYjNHghptPPTF-nl__UYlpJ82IiancmYpyzMWiP9Nn9o"
+      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEQCID6MyBHktPiUKYQSJ-8-4bEQ28gSTxsAr4fmetRBx3mWAiBq0CXYlX1AT7yjTgJcJ_bMOWkRUExdIFfwwY9AGvAgzQ"
     },
     {
       "name": "answer approve",
@@ -55,7 +55,7 @@
       "path": "/device/v1/answer",
       "body": "{\"challenge_id\":\"BBBBBBBBBBBBBBBBBBBBBB\",\"decision\":\"approve\"}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL2Fuc3dlcgp7ImNoYWxsZW5nZV9pZCI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkIiLCJkZWNpc2lvbiI6ImFwcHJvdmUifQ==",
-      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEYCIQCKIMW5GzTdZdu-05f0WEg7tX1CpdXV5Hc_8v3Qx19EAwIhAMJcYph5yLGkpkOFUcrW0TfCV9WBOVzsWCrGCraImwcw"
+      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEUCIQCjeids5VQG6NMOmYiJMid6uhHuD__uKGdFGG4MuHFzvgIgcTR-7vaKbuD187Zb4t8_5wFudwFZpXGMDhzgrRByFEo"
     },
     {
       "name": "answer deny",
@@ -64,7 +64,7 @@
       "path": "/device/v1/answer",
       "body": "{\"challenge_id\":\"BBBBBBBBBBBBBBBBBBBBBB\",\"decision\":\"deny\",\"reason\":\"cancel\"}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL2Fuc3dlcgp7ImNoYWxsZW5nZV9pZCI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkIiLCJkZWNpc2lvbiI6ImRlbnkiLCJyZWFzb24iOiJjYW5jZWwifQ==",
-      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEUCIBqt7oba5-ttnpc4Zb1bCrI-heyBsqg52_n9ClbpBWseAiEA1AWR226h_4tDNUYzjydhCPvyxVx2zzEeNXZps5NL-5M"
+      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEYCIQDtpYay8ZvX1xyO3clrHbPUfOrdo7rCHTU4sxtfvEitIgIhAOycfvJfcAW7ZVLE0nKVR85qjfedkZq9JaGryvZvhftS"
     },
     {
       "name": "answer not me",
@@ -73,7 +73,7 @@
       "path": "/device/v1/answer",
       "body": "{\"challenge_id\":\"BBBBBBBBBBBBBBBBBBBBBB\",\"decision\":\"deny\",\"reason\":\"not_me\"}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL2Fuc3dlcgp7ImNoYWxsZW5nZV9pZCI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkIiLCJkZWNpc2lvbiI6ImRlbnkiLCJyZWFzb24iOiJub3RfbWUifQ==",
-      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEYCIQCmmsOBONWgRbabgOmzjmsMX1ijS1gyTJtJrM2TxK9ugwIhAMGDhfpMBnM2ca9IKK2qnMtux-FaVisJ_E8APAZu2nCS"
+      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEUCIQCChAVlJuGPbTrlJ3e2LqEPLKMIQ3ASDdWkqoFsMDbA-AIgLT3rf0EOZr5kB8pv0t-IpiYq9_t830lAKVnXgtAyRUc"
     },
     {
       "name": "remove",
@@ -82,7 +82,7 @@
       "path": "/device/v1/remove",
       "body": "{}",
       "signed_bytes": "ZnJpY3QtZGV2aWNlLXYxCkRVQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoKMTc2MjM0NTY3OAovZGV2aWNlL3YxL3JlbW92ZQp7fQ==",
-      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEYCIQDBjGCPCXPVkLXXC1xemnPY_63OOgwxf1TgsURunUAn4AIhAKuQydR4TBWB1dvsCC79z7LFPV5greXjNButSzAeWqkg"
+      "authorization": "Frict-P256 DUABCDEFGHIJKLMNOPQRSTUVWXYZ:1762345678:MEYCIQDiEQJ3TiLGonmxPQRHfMEucJIJFZHuU8MFqJVQg2y_lwIhAMQCdd6HsKp7BerPy0L86MYteorPjtZpRzoy_w29mNdr"
     }
   ]
 }
