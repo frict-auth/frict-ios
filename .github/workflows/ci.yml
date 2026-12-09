@@ -84,7 +84,8 @@ jobs:
           plutil -lint Frict.xcodeproj/project.pbxproj Config/Info.plist Config/Frict.entitlements
           Config/Frict-Release.entitlements
       - name: App Store icon has no alpha channel
-        run: sips -g hasAlpha Frict/Assets.xcassets/AppIcon.appiconset/icon-1024.png | grep -q 'hasAlpha: no'
+        run: |
+          sips -g hasAlpha Frict/Assets.xcassets/AppIcon.appiconset/icon-1024.png | grep -q 'hasAlpha: no'
       - name: no Firebase config in the repo (the release job injects it)
         run: test -z "$(git ls-files '*GoogleService-Info.plist')"
       - run: xcrun swift-format lint --strict --recursive Frict FrictTests FrictUITests
