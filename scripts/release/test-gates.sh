@@ -206,6 +206,21 @@ upload() {
 passed "upload.sh passes every altool argument" upload env ASC_APP_ID=6739012345
 refused "altool error on stderr, exit 0" "Expected --apple-id 6739012345" upload env ASC_APP_ID=1
 
+# wait-for-build.py against fake-asc.py, which answers only requests signed by the test key.
+mkdir -p "$work/asc-keys"
+"$openssl" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/asc-keys/AuthKey_KEYID12345.p8"
+"$openssl" pkey -in "$work/asc-keys/AuthKey_KEYID12345.p8" -pubout -out "$work/asc-key.pub"
+wait_for_build() {
+  env ASC_KEY_ID=KEYID12345 ASC_ISSUER_ID=69a6de7e-0000-47e3-e053-5b8c7c11a4d1 ASC_APP_ID=6739012345 \
+    ASC_KEYS_DIR="$work/asc-keys" VERSION=$version BUILD=$build WAIT_TIMEOUT=3 WAIT_INTERVAL=1 \
+    python3 -I "$here/fake-asc.py" "$1" "$work/asc-key.pub" -- python3 -I "$here/wait-for-build.py"
+}
+passed "build PROCESSING, then VALID" wait_for_build valid
+refused "build FAILED" "Apple refused it, processingState FAILED" wait_for_build failed
+refused "build never listed" "not VALID after 3 s (last: not listed yet)" wait_for_build absent
+refused "HTML instead of JSON" "response is not a JSON:API document" wait_for_build html
+refused "HTTP 500" "HTTP 500 from App Store Connect" wait_for_build error
+
 PROFILE_UUID="$PROFILE_UUID" "$here/remove-signing.sh"
 if security list-keychains -d user | grep -qF "$KEYCHAIN" || [[ -e "$KEYCHAIN" ]]; then
   echo "FAIL remove-signing.sh left $KEYCHAIN"; failures=$((failures + 1))
