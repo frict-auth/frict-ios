@@ -38,7 +38,7 @@ jobs:
     needs: version
     if: needs.version.outputs.version != ''
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 100
     environment: release
     permissions:
       contents: read
@@ -104,6 +104,12 @@ jobs:
           ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
         run: scripts/release/upload.sh build/export/Frict.ipa build/upload
+      - name: wait for App Store Connect to process the build
+        env:
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: python3 -I scripts/release/wait-for-build.py
       - name: remove signing keychain, profile and API key
         if: always()
         run: scripts/release/remove-signing.sh

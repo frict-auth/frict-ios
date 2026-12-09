@@ -17,18 +17,29 @@
    `Apple Distribution: … (25DWZ2G6YS)` identity, embeds an App Store profile
    of team `25DWZ2G6YS`, has `aps-environment` and
    `com.apple.developer.devicecheck.appattest-environment` `production`, the
-   computed version and build, and a `GoogleService-Info.plist` for
-   `app.frict.ios`. Then `scripts/release/upload.sh` uploads it to TestFlight
+   computed version and build, an app icon named `AppIcon`, and a
+   `GoogleService-Info.plist` for `app.frict.ios`. Then `scripts/release/upload.sh` uploads it to TestFlight
    with `xcrun altool` and the App Store Connect API key, and fails on any
    `ERROR:` line altool writes to stderr or any error in its JSON, since
-   Xcode 26's altool can exit 0 after a failed upload. A last step deletes
-   the keychain, profile and key whatever happened.
+   Xcode 26's altool can exit 0 after a failed upload.
+   `scripts/release/wait-for-build.py` then polls App Store Connect's
+   [`GET /v1/builds`](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-builds)
+   once a minute for the build of `ASC_APP_ID` with that build number and
+   version, signing an ES256 token with the same key and `openssl`. It
+   passes when the build's
+   [`processingState`](https://developer.apple.com/documentation/appstoreconnectapi/build/attributes-data.dictionary)
+   is `VALID` and fails on `FAILED` or `INVALID` (printing Apple's build
+   record), on any HTTP error or non-JSON answer, and after 45 minutes
+   without `VALID`. A last step deletes the keychain, profile and key
+   whatever happened.
 
 Only the release job sees the prod Firebase config: `.gitignore` keeps it out
 of the repo and CI's `lint` job fails if it is committed, so Debug, e2e and
 unsigned CI builds never register with prod Firebase. CI's `release-gates`
-job runs the release scripts against a self-signed identity and a fake
-profile and checks each refusal.
+job runs the release scripts against a self-signed identity, a fake
+profile, a stand-in `altool` and a stand-in App Store Connect API
+(`scripts/release/fake-asc.py`, which checks the token's signature and
+claims) and checks each refusal.
 
 Release builds use `Config/Frict-Release.entitlements`; Debug builds keep
 `Config/Frict.entitlements` (`aps-environment` development, no App Attest
@@ -130,7 +141,7 @@ App Store Connect → Users and Access → Integrations → App Store Connect AP
 → Team Keys → **+** → name `frict-ios TestFlight upload`, access **App
 Manager** → Generate. Download `AuthKey_<KEY ID>.p8` (once only) into the same
 directory; note the Key ID and the Issuer ID shown above the list. The job
-uses this key only to upload.
+uses this key to upload and to read the build's processing state.
 
 ### 6. Firebase config
 
@@ -195,8 +206,8 @@ gh variable list --env release -R frict-auth/frict-ios
 ### 9. First release
 
 The first `feat:` or `fix:` merged after `release.yml` releases 0.1.0 and
-uploads build 1000. Internal testers get it once App Store Connect has
-processed it. TestFlight builds expire after 90 days; a `fix:` release
+uploads build 1000. The job stays running until App Store Connect has
+processed it, so a green run means internal testers can install it. TestFlight builds expire after 90 days; a `fix:` release
 replaces one.
 
 ## Yearly renewal

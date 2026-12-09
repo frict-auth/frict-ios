@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Refuses an IPA that TestFlight must not get: not signed by an Apple Distribution identity of the
-# team, not an App Store profile, development entitlements, wrong version, or no Firebase config.
+# team, not an App Store profile, development entitlements, wrong version, no app icon, or no
+# Firebase config.
 # Usage: verify-ipa.sh IPA TEAM_ID BUNDLE_ID VERSION BUILD
 set -euo pipefail
 ipa=$1 team=$2 bundle_id=$3 version=$4 build=$5
@@ -47,6 +48,7 @@ fi
 expect "$app/Info.plist" CFBundleIdentifier "$bundle_id"
 expect "$app/Info.plist" CFBundleShortVersionString "$version"
 expect "$app/Info.plist" CFBundleVersion "$build"
+expect "$app/Info.plist" CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName AppIcon
 
 if [[ -f "$app/GoogleService-Info.plist" ]]; then
   expect "$app/GoogleService-Info.plist" BUNDLE_ID "$bundle_id"
