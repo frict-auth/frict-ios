@@ -51,3 +51,15 @@ attests under. After a protocol change, regenerate both at the commit in
 ```
 scripts/gen-vectors.sh ../frict-server <commit>
 ```
+
+## App icon
+
+`art/icon.svg` is frict-android's `art/icon.svg`, copied unchanged. After
+changing it, re-render the 1024x1024 App Store icon (no alpha) into
+`Frict/Assets.xcassets/AppIcon.appiconset/` (needs docker); Xcode makes the
+other sizes:
+
+```
+docker build -t frict-art art
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w frict-art art/render.sh
+```
