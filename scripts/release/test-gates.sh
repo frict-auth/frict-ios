@@ -178,36 +178,6 @@ refused "development profile" "lists devices: not an App Store profile" verify "
 ipa "$work/t.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobileprovision" 1 "$bundle"
 refused "wrong build number" "CFBundleVersion is '1', not '$build'" verify "$work/t.ipa"
 
-# A stand-in xcrun: altool succeeds only given the arguments the altool man page's --upload-package
-# synopsis requires for API-key auth, and the key file where --api-key looks. Otherwise it fails as
-# Xcode 26's altool can: an ERROR line on stderr and exit status 0.
-mkdir -p "$work/bin"
-cat > "$work/bin/xcrun" <<'FAKE'
-#!/usr/bin/env bash
-[[ "$1" == altool && "$2" == --upload-package && -f "$3" ]] || { echo "ERROR: bad call: $*" >&2; exit 0; }
-shift 3
-declare -a want=(--platform ios --apple-id 6739012345 --bundle-id app.frict.ios --bundle-version 1002003
-  --bundle-short-version-string 1.2.3 --api-key KEYID12345 --api-issuer 69a6de7e-0000-47e3-e053-5b8c7c11a4d1
-  --output-format json)
-args=" $* "
-for ((i = 0; i < ${#want[@]}; i += 2)); do
-  [[ "$args" == *" ${want[i]} ${want[i + 1]} "* ]] ||
-    { echo "2026-12-08 ERROR: [altool] Expected ${want[i]} ${want[i + 1]}, got: $*" >&2; exit 0; }
-done
-[[ -s "$API_PRIVATE_KEYS_DIR/AuthKey_KEYID12345.p8" ]] ||
-  { echo "ERROR: Could not locate the private key file (-18000)" >&2; exit 0; }
-echo "Running altool at path '/fake/altool'..." >&2
-echo '{"tool-version":"fake","success-message":"No errors uploading","os-version":"26"}'
-FAKE
-chmod +x "$work/bin/xcrun"
-upload() {
-  PATH="$work/bin:$PATH" ASC_KEY_P8_BASE64=$(printf 'fake key' | base64) ASC_KEY_ID=KEYID12345 \
-    ASC_ISSUER_ID=69a6de7e-0000-47e3-e053-5b8c7c11a4d1 BUNDLE_ID=$bundle VERSION=$version BUILD=$build \
-    "$@" "$here/upload.sh" "$work/good.ipa" "$work/upload"
-}
-passed "upload.sh passes every altool argument" upload env ASC_APP_ID=6739012345
-refused "altool error on stderr, exit 0" "Expected --apple-id 6739012345" upload env ASC_APP_ID=1
-
 # wait-for-build.py against fake-asc.py, which answers only requests signed by the test key.
 mkdir -p "$work/asc-keys"
 "$openssl" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$work/asc-keys/AuthKey_KEYID12345.p8"
@@ -222,6 +192,71 @@ refused "build FAILED" "Apple refused it, processingState FAILED" wait_for_build
 refused "build never listed" "not VALID after 3 s (last: not listed yet)" wait_for_build absent
 refused "HTML instead of JSON" "response is not a JSON:API document" wait_for_build html
 refused "HTTP 500" "HTTP 500 from App Store Connect" wait_for_build error
+
+# A stand-in xcrun: altool uploads only given the arguments the altool man page's --upload-package
+# synopsis requires for API-key auth, and the key file where --api-key looks. Otherwise it fails as
+# Xcode 26's altool can: an ERROR line on stderr and exit status 0. FAKE_ALTOOL picks how an upload
+# ends: ok, crash-after-success (release v0.0.4's output: banner, then abort with empty stdout),
+# failed-crash (UPLOAD FAILED, then abort) or no-banner (abort before any banner).
+mkdir -p "$work/bin"
+cat > "$work/bin/xcrun" <<'FAKE'
+#!/usr/bin/env bash
+[[ "$1" == altool && "$2" == --upload-package && -f "$3" ]] || { echo "ERROR: bad call: $*" >&2; exit 0; }
+shift 3
+declare -a want=(--platform ios --apple-id 6739012345 --bundle-id app.frict.ios --bundle-version 1002003
+  --bundle-short-version-string 1.2.3 --api-key KEYID12345 --api-issuer 69a6de7e-0000-47e3-e053-5b8c7c11a4d1
+  --output-format normal)
+args=" $* "
+for ((i = 0; i < ${#want[@]}; i += 2)); do
+  [[ "$args" == *" ${want[i]} ${want[i + 1]} "* ]] ||
+    { echo "2026-12-08 ERROR: [altool] Expected ${want[i]} ${want[i + 1]}, got: $*" >&2; exit 0; }
+done
+[[ -s "$API_PRIVATE_KEYS_DIR/AuthKey_KEYID12345.p8" ]] ||
+  { echo "ERROR: Could not locate the private key file (-18000)" >&2; exit 0; }
+echo "Running altool at path '/fake/altool'..." >&2
+crash() {
+  echo "*** Terminating app due to uncaught exception 'NSInvalidArgumentException', reason: 'Invalid type in JSON write (NSError)'" >&2
+  echo "libc++abi: terminating due to uncaught exception of type NSException" >&2
+  kill -ABRT $$
+}
+banner() {
+  printf '%s\n' "2026-12-09 14:12:23.451  INFO: [ContentDelivery.Uploader.7F501D9C0] " \
+    "==========================================" "$1" "$2" "==========================================" >&2
+}
+case "${FAKE_ALTOOL:-ok}" in
+  ok) banner "UPLOAD SUCCEEDED with no errors" "Delivery UUID: 152398f5-6342-4316-90fe-2fdfb8e91e65" ;;
+  crash-after-success)
+    banner "UPLOAD SUCCEEDED with no errors, 1 warning" "Delivery UUID: 152398f5-6342-4316-90fe-2fdfb8e91e65"
+    crash ;;
+  failed-crash) banner "UPLOAD FAILED with 1 error" "Delivery UUID: 152398f5-6342-4316-90fe-2fdfb8e91e65"; crash ;;
+  no-banner) crash ;;
+esac
+FAKE
+chmod +x "$work/bin/xcrun"
+upload() {
+  PATH="$work/bin:$PATH" ASC_KEY_P8_BASE64=$(printf 'fake key' | base64) ASC_KEY_ID=KEYID12345 \
+    ASC_ISSUER_ID=69a6de7e-0000-47e3-e053-5b8c7c11a4d1 BUNDLE_ID=$bundle VERSION=$version BUILD=$build \
+    ASC_APP_ID=6739012345 "$@" "$here/upload.sh" "$work/good.ipa" "$work/upload"
+}
+# upload_then_wait MODE WANT: as the release job's steps run, the wait only after a delivered upload,
+# whose output has WANT.
+upload_then_wait() {
+  local out
+  out=$(upload env FAKE_ALTOOL="$1" 2>&1) || { echo "$out"; return 1; }
+  grep -F -- "$2" <<<"$out" || { echo "$out"; echo "no '$2'"; return 1; }
+  wait_for_build valid
+}
+passed "altool delivers, exit 0" upload_then_wait ok "delivered: Delivery UUID: 152398f5"
+passed "altool aborts after UPLOAD SUCCEEDED (v0.0.4)" upload_then_wait crash-after-success \
+  "::warning::altool crashed (exit 134) after UPLOAD SUCCEEDED"
+refused "altool aborts after UPLOAD FAILED" "altool: UPLOAD FAILED with 1 error" upload env FAKE_ALTOOL=failed-crash
+refused "altool aborts before any banner" "printed no UPLOAD SUCCEEDED banner" upload env FAKE_ALTOOL=no-banner
+refused "altool error on stderr, exit 0" "Expected --apple-id 6739012345" upload env ASC_APP_ID=1
+printf '%s\n' "UPLOAD SUCCEEDED with no errors" "Delivery UUID: 152398f5-6342-4316-90fe-2fdfb8e91e65" \
+  > "$work/banner.txt"
+echo '{"product-errors":[{"code":-19241,"message":"Missing icon"}]}' > "$work/errors.json"
+refused "JSON stdout with product-errors" 'altool reported product-errors: [{"code": -19241' \
+  python3 -I "$here/check-upload.py" "$work/errors.json" "$work/banner.txt" 0
 
 PROFILE_UUID="$PROFILE_UUID" "$here/remove-signing.sh"
 if security list-keychains -d user | grep -qF "$KEYCHAIN" || [[ -e "$KEYCHAIN" ]]; then
