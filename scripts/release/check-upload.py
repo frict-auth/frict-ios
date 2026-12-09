@@ -1,11 +1,19 @@
-"""Exits 1 unless altool's output reports no error.
+"""Exits 0 only if altool delivered the IPA to App Store Connect.
 
-Usage: check-upload.py STDOUT_FILE STDERR_FILE. stdout must be JSON with no non-empty *error*
-key, and stderr must have no "ERROR:" line: Xcode 26's altool can exit 0 after a failed upload.
+Usage: check-upload.py STDOUT_FILE STDERR_FILE EXIT_STATUS
+
+Delivered means altool printed its "UPLOAD SUCCEEDED" banner and a Delivery UUID, printed no
+"UPLOAD FAILED" or "ERROR:" line, and, if stdout is JSON, reported no non-empty *error* key.
+altool can exit 0 after a failed upload, and can crash after a delivered one (Xcode 26.6:
+"Invalid type in JSON write (NSError)"), so its exit status alone decides nothing: a crash after
+the banner is a warning, and the release job's wait-for-build.py says whether Apple accepted it.
 """
 
 import json
+import re
 import sys
+
+DELIVERY = re.compile(r"Delivery UUID: [0-9a-fA-F-]{36}")
 
 
 def errors(node, path=""):
@@ -21,28 +29,36 @@ def errors(node, path=""):
             yield from errors(value, f"{path}[{i}]")
 
 
-def main(stdout_path, stderr_path):
-    with open(stdout_path, encoding="utf-8") as f:
+def main(stdout_path, stderr_path, status):
+    with open(stdout_path, encoding="utf-8", errors="replace") as f:
         stdout = f.read()
-    with open(stderr_path, encoding="utf-8") as f:
+    with open(stderr_path, encoding="utf-8", errors="replace") as f:
         stderr = f.read()
     print("altool stdout:", stdout, sep="\n")
     print("altool stderr:", stderr, sep="\n")
+    output = stdout + "\n" + stderr
     failed = False
-    for line in stderr.splitlines():
-        if "ERROR:" in line:
+    for line in output.splitlines():
+        if "ERROR:" in line or "UPLOAD FAILED" in line:
             print(f"::error::altool: {line.strip()}")
             failed = True
     try:
-        output = json.loads(stdout)
-    except json.JSONDecodeError as e:
-        print(f"::error::altool stdout is not JSON ({e}); treating the upload as failed")
-        return 1
-    for where, value in errors(output):
-        print(f"::error::altool reported {where}: {json.dumps(value)}")
+        for where, value in errors(json.loads(stdout)):
+            print(f"::error::altool reported {where}: {json.dumps(value)}")
+            failed = True
+    except json.JSONDecodeError:
+        pass
+    delivery = DELIVERY.search(output)
+    if "UPLOAD SUCCEEDED" not in output or not delivery:
+        print(f"::error::altool (exit {status}) printed no UPLOAD SUCCEEDED banner with a Delivery UUID")
         failed = True
-    return 1 if failed else 0
+    if failed:
+        return 1
+    if status != 0 or "Terminating app due to uncaught exception" in output:
+        print(f"::warning::altool crashed (exit {status}) after UPLOAD SUCCEEDED; treating the IPA as delivered")
+    print(f"delivered: {delivery.group(0)}")
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], sys.argv[2]))
+    sys.exit(main(sys.argv[1], sys.argv[2], int(sys.argv[3])))

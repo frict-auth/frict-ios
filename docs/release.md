@@ -19,9 +19,17 @@
    `com.apple.developer.devicecheck.appattest-environment` `production`, the
    computed version and build, an app icon named `AppIcon`, and a
    `GoogleService-Info.plist` for `app.frict.ios`. Then `scripts/release/upload.sh` uploads it to TestFlight
-   with `xcrun altool` and the App Store Connect API key, and fails on any
-   `ERROR:` line altool writes to stderr or any error in its JSON, since
-   Xcode 26's altool can exit 0 after a failed upload.
+   with `xcrun altool` and the App Store Connect API key, with
+   `--output-format normal` (the
+   [man page](https://keith.github.io/xcode-man-pages/altool.1.html)'s
+   default, unstructured text), since with `json` Xcode 26.6's altool can
+   abort writing its output (`Invalid type in JSON write (NSError)`) after a
+   delivered upload. Its exit status decides nothing, since it can exit
+   0 after a failed upload and crash after a delivered one. The upload counts
+   as delivered only if the output has the `UPLOAD SUCCEEDED` banner and a
+   `Delivery UUID`, and no `UPLOAD FAILED` or `ERROR:` line (and no error key,
+   if stdout is JSON). These strings are what altool printed, not documented
+   output. A crash after the banner is a warning.
    `scripts/release/wait-for-build.py` then polls App Store Connect's
    [`GET /v1/builds`](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-builds)
    once a minute for the build of `ASC_APP_ID` with that build number and
