@@ -36,6 +36,8 @@ def main(stdout_path, stderr_path, status):
         stderr = f.read()
     print("altool stdout:", stdout, sep="\n")
     print("altool stderr:", stderr, sep="\n")
+    if status != 0:
+        return 0
     output = stdout + "\n" + stderr
     failed = False
     for line in output.splitlines():
