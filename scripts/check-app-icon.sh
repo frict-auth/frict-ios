@@ -18,7 +18,7 @@ if [[ "$renditions" -eq 0 ]]; then
   echo "::error::$app/Assets.car has no AppIcon"
   exit 1
 fi
-files=$(plutil -extract "$primary.CFBundleIconFiles" json -o - "$app/Info.plist" | jq -r '.[]')
+files=$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconFiles json -o - "$app/Info.plist" | jq -r '.[]')
 for base in $files; do
   for png in "$app/$base"*.png; do
     [[ -f "$png" ]] || continue
