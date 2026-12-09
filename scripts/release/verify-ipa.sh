@@ -48,7 +48,7 @@ fi
 expect "$app/Info.plist" CFBundleIdentifier "$bundle_id"
 expect "$app/Info.plist" CFBundleShortVersionString "$version"
 expect "$app/Info.plist" CFBundleVersion "$build"
-expect "$app/Info.plist" CFBundleIconName AppIcon
+expect "$app/Info.plist" CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName AppIcon
 
 if [[ -f "$app/GoogleService-Info.plist" ]]; then
   expect "$app/GoogleService-Info.plist" BUNDLE_ID "$bundle_id"

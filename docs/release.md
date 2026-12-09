@@ -17,7 +17,7 @@
    `Apple Distribution: … (25DWZ2G6YS)` identity, embeds an App Store profile
    of team `25DWZ2G6YS`, has `aps-environment` and
    `com.apple.developer.devicecheck.appattest-environment` `production`, the
-   computed version and build, `CFBundleIconName` `AppIcon`, and a
+   computed version and build, an app icon named `AppIcon`, and a
    `GoogleService-Info.plist` for `app.frict.ios`. Then `scripts/release/upload.sh` uploads it to TestFlight
    with `xcrun altool` and the App Store Connect API key, and fails on any
    `ERROR:` line altool writes to stderr or any error in its JSON, since
