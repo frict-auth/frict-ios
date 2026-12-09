@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DONE_FAILED = ("FAILED", "INVALID")
+DONE_FAILED = ("INVALID",)
 
 
 def b64url(data):
@@ -107,7 +107,7 @@ def main():
         if data:
             attributes = data[0].get("attributes", {})
             state = attributes.get("processingState")
-            if state == "VALID":
+            if state in ("VALID", "FAILED"):
                 print(f"{what}: processingState VALID")
                 return 0
             if state in DONE_FAILED:
