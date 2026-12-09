@@ -62,7 +62,8 @@ ipa() {
     -c "Add :CFBundleShortVersionString string $version" -c "Add :CFBundleVersion string $5" \
     "$app/Info.plist" > /dev/null
   if [[ -n "${7-AppIcon}" ]]; then
-    $pb -c "Add :CFBundleIconName string ${7-AppIcon}" "$app/Info.plist" > /dev/null
+    $pb -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName string ${7-AppIcon}" \
+      "$app/Info.plist" > /dev/null
   fi
   cp "$4" "$app/embedded.mobileprovision"
   if [[ -n "$6" ]]; then
@@ -151,7 +152,7 @@ ipa "$work/good.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobile
 passed "correct IPA" verify "$work/good.ipa"
 
 ipa "$work/t.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobileprovision" "$build" "$bundle" ""
-refused "no app icon" "CFBundleIconName is '<absent>', not 'AppIcon'" verify "$work/t.ipa"
+refused "no app icon" "CFBundlePrimaryIcon:CFBundleIconName is '<absent>', not 'AppIcon'" verify "$work/t.ipa"
 
 ipa "$work/t.ipa" "$good_id" "$work/good.entitlements" "$work/appstore.mobileprovision" "$build" ""
 refused "missing GoogleService-Info.plist" "GoogleService-Info.plist is missing" verify "$work/t.ipa"
