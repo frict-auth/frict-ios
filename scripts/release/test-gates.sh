@@ -62,7 +62,8 @@ ipa() {
     -c "Add :CFBundleShortVersionString string $version" -c "Add :CFBundleVersion string $5" \
     "$app/Info.plist" > /dev/null
   if [[ -n "${7-AppIcon}" ]]; then
-    $pb -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName string ${7-AppIcon}" \
+    $pb -c "Add :CFBundleIcons dict" -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" \
+      -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName string ${7-AppIcon}" \
       "$app/Info.plist" > /dev/null
   fi
   cp "$4" "$app/embedded.mobileprovision"
