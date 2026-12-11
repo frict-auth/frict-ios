@@ -1,7 +1,8 @@
 # frict-ios
 
 The iOS app for [Frict](https://github.com/frict-auth/frict-server), a
-Duo-compatible push MFA server for Authentik. The Android app is
+self-hosted push second factor that implements the enrollment-and-push subset
+of Duo's Auth API. The Android app is
 [frict-android](https://github.com/frict-auth/frict-android).
 
 Native Swift and SwiftUI, iOS 17 and later, bundle id `app.frict.ios`. One
@@ -63,3 +64,5 @@ other sizes:
 docker build -t frict-art art
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w frict-art art/render.sh
 ```
+
+Duo is a trademark of Cisco Systems, Inc. Frict is not affiliated with or endorsed by Cisco or Duo.
