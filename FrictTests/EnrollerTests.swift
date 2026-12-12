@@ -128,6 +128,19 @@ final class EnrollerTests: XCTestCase {
     XCTAssertTrue(store.accounts.isEmpty)
   }
 
+  func testA401RefusalNamesItsPossibleCausesWithoutTheStatus() {
+    XCTAssertEqual(
+      describe(.rejected(status: 401)),
+      "The server refused this phone. The code may have expired or already been used, or the "
+        + "server may not accept this app. Ask the server's administrator, or start enrollment "
+        + "again for a new code.")
+    for status in [400, 500, 503] {
+      XCTAssertEqual(
+        describe(.rejected(status: status)),
+        "The server refused the enrollment (HTTP \(status)).")
+    }
+  }
+
   func testAttestationFailureDeletesTheNewKeysAndSendsNothing() async {
     let (keys, store, api, attester) = (
       FakeKeyMaker(), MemoryAccountStore(), FakeDeviceAPI(), FakeAttester()

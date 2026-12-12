@@ -442,6 +442,10 @@ func describe(_ result: EnrollResult) -> String {
       + "mode. (\(reason))"
   case .attestationFailed(let reason):
     "This iPhone couldn't prove to the server that it runs the genuine Frict app. (\(reason))"
+  case .rejected(status: 401):
+    "The server refused this phone. The code may have expired or already been used, or the "
+      + "server may not accept this app. Ask the server's administrator, or start enrollment "
+      + "again for a new code."
   case .rejected(let status): "The server refused the enrollment (HTTP \(status))."
   case .updateRequired: "Update Frict: this server needs a newer version of the app."
   case .networkError(let reason): "Couldn't reach the server: \(reason)"
