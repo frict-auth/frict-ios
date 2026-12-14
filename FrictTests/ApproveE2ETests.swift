@@ -27,12 +27,13 @@ final class ApproveE2ETests: XCTestCase {
       let model = AppModel(
         store: store, pending: pending, registrar: FakeRegistrar(),
         attester: TestAppAttester(ca: try vectors.testCA(), appID: vectors.appID))
-      model.link = link
+      model.open(try XCTUnwrap(URL(string: link)))
       await model.enroll()
       guard case .name(let enrolled) = model.screen else {
         return XCTFail("not enrolled: \(model.message ?? "")")
       }
       model.saveName(enrolled)
+      XCTAssertTrue(model.returnHint, "opened from a link")
       defer { model.stopPolling() }
       let account = try XCTUnwrap(model.accounts.first)
       XCTAssertEqual(account.label, "ios-e2e-approve @ localhost")

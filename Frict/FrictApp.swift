@@ -16,7 +16,7 @@ struct FrictApp: App {
       if scenePhase == .active {
         delegate.model.foreground()
       } else if scenePhase == .background {
-        delegate.model.stopPolling()
+        delegate.model.background()
       }
     }
   }

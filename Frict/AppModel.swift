@@ -42,6 +42,9 @@ final class AppModel {
   var serverNotTold: NotTold?
   var explainingKeyLoss: Account?
   var showingAbout = false
+  /// Set once an account enrolled from a link another app opened is added, until the app
+  /// leaves the screen or another enrollment starts.
+  var returnHint = false
 
   private let store: any AccountStore
   private let pending: any PendingRemovalStore
@@ -56,6 +59,7 @@ final class AppModel {
   private let enroller: Enroller
   private var pollTasks: [KeyTags: Task<Void, Never>] = [:]
   private var pushRegistered = false
+  private var openedLink: String?
   /// This app's FID, once registered for pushes.
   private(set) var fid: String?
 
@@ -89,6 +93,12 @@ final class AppModel {
   func state(_ account: Account) -> AccountState { states[account.keys] ?? AccountState() }
 
   var updateRequired: Bool { states.values.contains { $0.updateRequired } }
+
+  /// The app left the screen.
+  func background() {
+    stopPolling()
+    returnHint = false
+  }
 
   /// The app came to the screen: check every account's keys, poll each, register for pushes
   /// and retry pending removals.
@@ -331,6 +341,7 @@ final class AppModel {
   /// with it.
   func open(_ url: URL) {
     link = url.absoluteString
+    openedLink = link
     message = nil
     if case .name = screen { return }
     screen = .enroll
@@ -339,8 +350,12 @@ final class AppModel {
   func enroll() async {
     busy = true
     defer { busy = false }
+    returnHint = false
+    let fromOpenedLink = link == openedLink
     let result = await enroller.enroll(link, mode: mode)
     if case .enrolled(let account) = result {
+      openedLink = nil
+      returnHint = fromOpenedLink
       accounts = (try? store.load()) ?? accounts + [account]
       if let fid { await sendFID(fid, to: account) }
       registerForPush()
@@ -388,6 +403,7 @@ final class AppModel {
       return false
     }
     link = code
+    openedLink = nil
     message = nil
     screen = .enroll
     return true
@@ -397,6 +413,9 @@ final class AppModel {
 }
 
 let removedMessage = "This account was removed."
+let returnHintText =
+  "Account added. To finish signing in, tap the back arrow at the top left to return to your "
+  + "browser, or switch back to it."
 let pushLog = Logger(subsystem: "app.frict.ios", category: "push")
 
 /// What the unlock prompt says: the answer and the account it is for.
