@@ -60,15 +60,8 @@ push_link=$("$work/ios-e2e" enroll "${duo[@]}" ios-e2e-push)
 push_user=$(user_of "$push_link")
 printf '%s\n' "$seeded" "$pending_user" "$push_user" >"$work/seed-user-ids"
 
-# Authentik's side: once the seeded user enrolls, three logins in turn, each
-# held open until the app answers.
-(
-  for _ in $(seq 600); do
-    [[ $("$work/ios-e2e" status "${duo[@]}" "$seeded_link") == success ]] && break
-    sleep 0.5
-  done
-  for _ in 1 2 3; do "$work/ios-e2e" auth "${duo[@]}" "$seeded"; done
-) >"$out/auth.log" 2>&1 &
+"$root/scripts/e2e/logins.sh" "$work/ios-e2e" "$seeded_link" "$seeded" "${duo[@]}" \
+  >"$out/auth.log" 2>&1 &
 logins=$!
 pids+=($logins)
 
