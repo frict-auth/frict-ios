@@ -99,6 +99,9 @@ struct AccountsView: View {
       model.state($0).challenge != nil && model.state($0).keyLost == nil
     }
     List {
+      if model.returnHint {
+        Section { Text(returnHintText) }
+      }
       Section {
         if pending.isEmpty {
           Text("No sign-in requests").foregroundStyle(.secondary)
@@ -122,6 +125,7 @@ struct AccountsView: View {
       Section {
         Button("Add an account") {
           model.message = nil
+          model.returnHint = false
           model.screen = .enroll
         }
         .disabled(model.busy)
@@ -322,6 +326,9 @@ struct NameView: View {
 
   var body: some View {
     Form {
+      if model.returnHint {
+        Section { Text(returnHintText) }
+      }
       Section("Name this account") {
         TextField(account.label, text: $model.label)
       }
