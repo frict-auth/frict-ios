@@ -27,8 +27,9 @@ because App Attest is emulated, and three enrolled through the server's own
 enroll handler trusting the test root: one approves, denies, reports and
 removes; one is removed while the server is unreachable and retried; one
 gets pushes, built by the server's FCM sender and delivered with
-`simctl push`, which a UI test taps. How the app behaves:
-[docs/app.md](docs/app.md).
+`simctl push`, which a UI test taps. The e2e job blocks the simulator's asset
+update hosts and fails if its trustd updated the trust store anyway. How the
+app behaves: [docs/app.md](docs/app.md).
 
 Releases go to TestFlight from `main`: [docs/release.md](docs/release.md).
 
