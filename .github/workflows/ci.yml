@@ -119,11 +119,29 @@ jobs:
           go-version: 1.27.4
           cache: false
       - run: scripts/e2e/test-logins.sh
+      # Unblocked, the simulator's trustd installs a trust-store update at a random time and stalls the app's TLS for ~1 min.
+      - name: block the simulator's asset updates
+        run: |
+          hosts=(mesu.apple.com gdmf.apple.com updates.cdn-apple.com)
+          for h in "${hosts[@]}"; do printf '0.0.0.0 %s\n:: %s\n' "$h" "$h"; done | sudo tee -a /etc/hosts
+          sudo dscacheutil -flushcache
+          sudo killall -HUP mDNSResponder
+          for h in "${hosts[@]}"; do
+            got=$(dscacheutil -q host -a name "$h" | awk '/address:/ {print $2}' | sort | tr '\n' ' ')
+            [[ $got == ':: 0.0.0.0 ' ]] || { echo "e2e: $h resolves to '$got', want :: 0.0.0.0" >&2; exit 1; }
+          done
       - name: create a simulator
         run: |
           udid=$(xcrun simctl create frict-e2e "iPhone 17" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
           echo "UDID=$udid" >> "$GITHUB_ENV"
       - run: scripts/e2e.sh frict-server "$UDID" build/e2e
+      - name: no trust-store update in the simulator
+        if: always() && env.UDID != ''
+        run: |
+          xcrun simctl list devices booted | grep -q "$UDID" || { echo "simulator never booted"; exit 0; }
+          mkdir -p build/e2e
+          xcrun simctl spawn "$UDID" log show --style compact --predicate 'process == "trustd"' >build/e2e/trustd.log
+          scripts/e2e/check-trustd.sh build/e2e/trustd.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
