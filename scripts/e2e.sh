@@ -27,6 +27,9 @@ trap cleanup EXIT
 mkdir -p "$server/cmd/ios-e2e"
 cp "$root/scripts/e2e/main.go" "$server/cmd/ios-e2e/"
 (cd "$server" && go build -o "$work/frict-server" ./cmd/frict-server && go build -o "$work/ios-e2e" ./cmd/ios-e2e)
+# Built before anything that expires (activation codes, held logins) exists.
+xcodebuild build-for-testing -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
+  >"$out/build.log" 2>&1 || { grep -E "error:" "$out/build.log"; exit 1; }
 
 ikey=DIFRICTIOSE2E000000
 api=localhost:8443
@@ -73,7 +76,7 @@ run_tests() {
   shift 2
   TEST_RUNNER_FRICT_E2E_LINK=$link TEST_RUNNER_FRICT_E2E_SEEDED_LINK=$seeded_link \
     TEST_RUNNER_FRICT_E2E_PENDING_LINK=$pending_link TEST_RUNNER_FRICT_E2E_PUSH_LINK=$push_link \
-    xcodebuild test -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
+    xcodebuild test-without-building -project "$root/Frict.xcodeproj" -scheme Frict -destination "id=$udid" \
     "${@/#/-only-testing:}" -resultBundlePath "$out/$name.xcresult" >"$out/$name.log" 2>&1 ||
     { grep -E "error:|Terminating app|Test Case .*failed" "$out/$name.log"; exit 1; }
   grep -q "Executed $count tests\?, with 0 failures" "$out/$name.log" ||
