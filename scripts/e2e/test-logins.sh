@@ -24,6 +24,7 @@ chmod +x "$work/bin/sleep" "$work/ios-e2e"
 : >"$work/polls"
 
 got=$(PATH="$work/bin:$PATH" "$here/logins.sh" "$work/ios-e2e" link DUUSER http://api api:443 DIKEY secret)
+polls=$(($(wc -l <"$work/polls")))
 [[ $got == $'allow\nallow\nallow' ]] ||
-  { echo "test-logins: got $(tr '\n' ' ' <<<"$got")after $(wc -l <"$work/polls") polls, want allow ×3" >&2; exit 1; }
-echo "test-logins: three logins after $(wc -l <"$work/polls") polls"
+  { echo "test-logins: got $(tr '\n' ' ' <<<"$got")after $polls polls, want allow ×3" >&2; exit 1; }
+echo "test-logins: three logins after $polls polls"
