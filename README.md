@@ -9,6 +9,11 @@ Native Swift and SwiftUI, iOS 17 and later, bundle id `app.frict.ios`. One
 third-party dependency: Firebase Messaging, for push (FCM forwards
 frict-server's pushes to APNs); see [docs/app.md](docs/app.md#push).
 
+## Get the app
+
+Frict for iPhone is in public testing on TestFlight:
+<https://testflight.apple.com/join/SZGZdw3s>
+
 ## Building and testing
 
 Needs a Mac with Xcode 26.6, the version CI pins. No Apple Developer account:
